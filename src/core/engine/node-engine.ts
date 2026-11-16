@@ -17,6 +17,9 @@ export function createNodeEngine(): EngineClient {
     onLine: (f) => {
       cb = f
     },
+    // The in-process engine has no error channel; synchronous send() throws are
+    // caught by UciEngine itself.
+    onError: () => {},
     terminate: () => sf.terminate(),
   }
   return new UciEngine(transport, 'lite-single')
