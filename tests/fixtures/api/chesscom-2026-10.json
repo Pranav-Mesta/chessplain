@@ -1,0 +1,67 @@
+{
+ "games": [
+  {
+   "url": "https://www.chess.com/game/live/184737879616",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.03\"]\n[Round \"-\"]\n[White \"Hikaru\"]\n[Black \"KawhiLockdown\"]\n[Result \"1-0\"]\n[CurrentPosition \"r2k3r/1ppqn2p/p3BRp1/2b1p3/3nP3/2NP3Q/PPP3PP/R1B4K b - - 4 17\"]\n[Timezone \"UTC\"]\n[ECO \"C25\"]\n[ECOUrl \"https://www.chess.com/openings/Vienna-Game-Max-Lange-Defense-3.Bc4-Bc5-4.d3-d6\"]\n[UTCDate \"2026.10.03\"]\n[UTCTime \"05:16:02\"]\n[WhiteElo \"3472\"]\n[BlackElo \"2891\"]\n[TimeControl \"180\"]\n[Termination \"Hikaru won by resignation\"]\n[StartTime \"05:16:02\"]\n[EndDate \"2026.10.03\"]\n[EndTime \"05:17:33\"]\n[Link \"https://www.chess.com/game/live/184737879616\"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:03:00]} 2. Bc4 {[%clk 0:02:59.3]} 2... Nc6 {[%clk 0:02:59.5]} 3. d3 {[%clk 0:02:58.9]} 3... Bc5 {[%clk 0:02:58.3]} 4. Nc3 {[%clk 0:02:58]} 4... d6 {[%clk 0:02:57.9]} 5. Nge2 {[%clk 0:02:55.5]} 5... Nge7 {[%clk 0:02:56.8]} 6. O-O {[%clk 0:02:54.5]} 6... a6 {[%clk 0:02:54.1]} 7. Kh1 {[%clk 0:02:53.3]} 7... Bg4 {[%clk 0:02:52.2]} 8. f3 {[%clk 0:02:50]} 8... Bh5 {[%clk 0:02:50.2]} 9. Ng3 {[%clk 0:02:48.7]} 9... Bg6 {[%clk 0:02:49.5]} 10. f4 {[%clk 0:02:48.3]} 10... f6 {[%clk 0:02:48.1]} 11. Nh5 {[%clk 0:02:32.8]} 11... Bxh5 {[%clk 0:02:35.5]} 12. Qxh5+ {[%clk 0:02:32.7]} 12... g6 {[%clk 0:02:34.6]} 13. Qh3 {[%clk 0:02:30.5]} 13... Nd4 {[%clk 0:02:32.4]} 14. fxe5 {[%clk 0:02:29.3]} 14... dxe5 {[%clk 0:02:27.4]} 15. Rxf6 {[%clk 0:02:27.9]} 15... Qd7 {[%clk 0:02:27.1]} 16. Bf7+ {[%clk 0:02:11.2]} 16... Kd8 {[%clk 0:02:25.9]} 17. Be6 {[%clk 0:02:10.9]} 1-0\n",
+   "time_class": "blitz",
+   "rules": "chess",
+   "end_time": 1791004653,
+   "white": {
+    "rating": 3472,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/hikaru",
+    "username": "Hikaru",
+    "uuid": "6f4deb88-7718-11e3-8016-000000000000"
+   },
+   "black": {
+    "rating": 2891,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/kawhilockdown",
+    "username": "KawhiLockdown",
+    "uuid": "866017a4-e2e0-11ed-b635-bd63750d8f62"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/184760969992",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.03\"]\n[Round \"-\"]\n[White \"Hikaru\"]\n[Black \"Matviy2009\"]\n[Result \"1-0\"]\n[CurrentPosition \"1qr2rk1/1p2ppbp/p2p1np1/3P4/1nP5/PP2QN1P/1B2BPP1/1R1R2K1 b - - 0 17\"]\n[Timezone \"UTC\"]\n[ECO \"B53\"]\n[ECOUrl \"https://www.chess.com/openings/Sicilian-Defense-Chekhover-Variation-4...Bd7-5.c4-Nc6\"]\n[UTCDate \"2026.10.03\"]\n[UTCTime \"15:43:53\"]\n[WhiteElo \"3488\"]\n[BlackElo \"2889\"]\n[TimeControl \"180\"]\n[Termination \"Hikaru won by resignation\"]\n[StartTime \"15:43:53\"]\n[EndDate \"2026.10.03\"]\n[EndTime \"15:45:09\"]\n[Link \"https://www.chess.com/game/live/184760969992\"]\n\n1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:59.2]} 2... d6 {[%clk 0:02:58.9]} 3. d4 {[%clk 0:02:58.2]} 3... cxd4 {[%clk 0:02:58.8]} 4. Qxd4 {[%clk 0:02:58]} 4... Bd7 {[%clk 0:02:57.2]} 5. c4 {[%clk 0:02:55.9]} 5... Nc6 {[%clk 0:02:56.5]} 6. Qe3 {[%clk 0:02:54.8]} 6... Nf6 {[%clk 0:02:56.1]} 7. Be2 {[%clk 0:02:53]} 7... g6 {[%clk 0:02:55.7]} 8. O-O {[%clk 0:02:52.2]} 8... Bg7 {[%clk 0:02:55.3]} 9. h3 {[%clk 0:02:51.8]} 9... O-O {[%clk 0:02:54.2]} 10. Nc3 {[%clk 0:02:51.5]} 10... a6 {[%clk 0:02:52]} 11. Rd1 {[%clk 0:02:50.1]} 11... Rc8 {[%clk 0:02:51.6]} 12. Rb1 {[%clk 0:02:48.6]} 12... Qc7 {[%clk 0:02:45.9]} 13. b3 {[%clk 0:02:43.9]} 13... Qb8 {[%clk 0:02:41.8]} 14. Bb2 {[%clk 0:02:42.8]} 14... Be6 {[%clk 0:02:39.3]} 15. Nd5 {[%clk 0:02:40.8]} 15... Bxd5 {[%clk 0:02:33.1]} 16. exd5 {[%clk 0:02:39.2]} 16... Nb4 {[%clk 0:02:29.4]} 17. a3 {[%clk 0:02:36.2]} 1-0\n",
+   "time_class": "blitz",
+   "rules": "chess",
+   "end_time": 1791042309,
+   "white": {
+    "rating": 3488,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/hikaru",
+    "username": "Hikaru",
+    "uuid": "6f4deb88-7718-11e3-8016-000000000000"
+   },
+   "black": {
+    "rating": 2889,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/matviy2009",
+    "username": "Matviy2009",
+    "uuid": "1b0785a4-d098-11e9-99bb-1187bffb3c75"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/185360190485",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.03\"]\n[Round \"-\"]\n[White \"Hikaru\"]\n[Black \"Hamidrezatahmasebii\"]\n[Result \"1-0\"]\n[Tournament \"https://www.chess.com/tournament/live/bullet-brawl-october-03-2026-31380389\"]\n[CurrentPosition \"r2q1k1r/p3bp1p/2p2n2/1pn2N2/2BP4/7P/PPP1QPP1/R1B1K2R b KQ d3 0 15\"]\n[Timezone \"UTC\"]\n[ECO \"B10\"]\n[ECOUrl \"https://www.chess.com/openings/Caro-Kann-Defense-Two-Knights-Attack-3...dxe4-4.Nxe4-Nf6-5.Ng3\"]\n[UTCDate \"2026.10.03\"]\n[UTCTime \"16:56:58\"]\n[WhiteElo \"3358\"]\n[BlackElo \"3002\"]\n[TimeControl \"60\"]\n[Termination \"Hikaru won by resignation\"]\n[StartTime \"16:56:58\"]\n[EndDate \"2026.10.03\"]\n[EndTime \"16:57:36\"]\n[Link \"https://www.chess.com/game/live/185360190485\"]\n\n1. e4 {[%clk 0:00:59.4]} 1... c6 {[%clk 0:00:59.7]} 2. Nc3 {[%clk 0:00:59]} 2... d5 {[%clk 0:00:59.6]} 3. Nf3 {[%clk 0:00:58.8]} 3... dxe4 {[%clk 0:00:58]} 4. Nxe4 {[%clk 0:00:58.7]} 4... Nf6 {[%clk 0:00:57.9]} 5. Ng3 {[%clk 0:00:58.6]} 5... Bg4 {[%clk 0:00:56.2]} 6. Bc4 {[%clk 0:00:58.1]} 6... e6 {[%clk 0:00:55.3]} 7. h3 {[%clk 0:00:57.8]} 7... Bxf3 {[%clk 0:00:54.5]} 8. Qxf3 {[%clk 0:00:57.7]} 8... Bd6 {[%clk 0:00:53.2]} 9. Qe2 {[%clk 0:00:57.3]} 9... Nbd7 {[%clk 0:00:52.4]} 10. Nf5 {[%clk 0:00:56.7]} 10... Bf8 {[%clk 0:00:50.9]} 11. Bxe6 {[%clk 0:00:56.1]} 11... Nc5 {[%clk 0:00:45.7]} 12. Bc4+ {[%clk 0:00:53.1]} 12... Be7 {[%clk 0:00:45]} 13. Nxg7+ {[%clk 0:00:52]} 13... Kf8 {[%clk 0:00:44.7]} 14. Nf5 {[%clk 0:00:51.9]} 14... b5 {[%clk 0:00:42.3]} 15. d4 {[%clk 0:00:50.8]} 1-0\n",
+   "time_class": "bullet",
+   "rules": "chess",
+   "end_time": 1791046656,
+   "white": {
+    "rating": 3358,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/hikaru",
+    "username": "Hikaru",
+    "uuid": "6f4deb88-7718-11e3-8016-000000000000"
+   },
+   "black": {
+    "rating": 3002,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/hamidrezatahmasebii",
+    "username": "Hamidrezatahmasebii",
+    "uuid": "c55dfd92-565a-11ef-8737-d344173fadb2"
+   }
+  }
+ ]
+}
