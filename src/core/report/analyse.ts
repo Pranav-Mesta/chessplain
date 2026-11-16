@@ -3,6 +3,7 @@ import { classify, type Grade, type Graded } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
 import { mainline, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
 import { cache } from './cache'
+import { estimateRating, timeClassFromHeaders } from './rating'
 
 export interface PlyReport extends Graded {
   id: NodeId
@@ -24,6 +25,8 @@ export interface GameReport {
   /** number of leading positions analysed (resume restores only these) */
   analysed: number
   complete: boolean
+  /** game rating per side (nearest 50); null until complete, or under 10 moves for that side */
+  rating: { white: number | null; black: number | null }
 }
 
 export interface AnalyseOptions {
@@ -100,16 +103,29 @@ function build(
   }
 
   const sofar = evals.slice(0, Math.max(known, 1))
+  const accuracy = accuracyOf(sofar, sideToMove(tree.rootFen))
+  const complete = known === total
+  let rating: GameReport['rating'] = { white: null, black: null }
+  if (complete) {
+    const tc = timeClassFromHeaders(tree.headers)
+    const whiteFirst = sideToMove(tree.rootFen) === 'white'
+    const whiteMoves = whiteFirst ? Math.ceil(moves.length / 2) : Math.floor(moves.length / 2)
+    rating = {
+      white: estimateRating(accuracy.white, tc, whiteMoves),
+      black: estimateRating(accuracy.black, tc, moves.length - whiteMoves),
+    }
+  }
   return {
     gameKey: opts.gameKey,
     depth: opts.depth,
     rootLines: lines[0] ?? [],
     plies,
-    accuracy: accuracyOf(sofar, sideToMove(tree.rootFen)),
+    accuracy,
     counts,
     evals,
     analysed: known,
-    complete: known === total,
+    complete,
+    rating,
   }
 }
 

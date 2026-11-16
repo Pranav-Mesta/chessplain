@@ -7,7 +7,7 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `AGENTS.md`, `LICENSE`
 - `public/_headers` COOP/COEP headers
 - `public/engine/` Stockfish binaries, copied by `scripts/copy-engine.mjs`, git-ignored
-- `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5)
+- `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5), `scripts/calibrate-rating.mjs`
 - `src/core/math`, `src/core/tree`, `src/core/engine`, `src/core/book`, `src/core/grade`, `src/core/coach`, `src/core/report`, `src/core/data`
 - `src/state/review.ts`, `src/state/url.ts`
 - `src/ui/`
@@ -31,7 +31,9 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `npm run test:slow` unit tests including slow engine tests (`SLOW=1`)
 - `npm run e2e` Playwright (needs `npx playwright install chromium`)
 - `npm run build:openings` regenerates `src/core/book/openings.json`
+- `npm run build:rating` regenerates `src/core/report/rating-table.json` (streams about 60 MB of Lichess data, roughly 20 minutes; the server throttles each connection)
 
 ## Attribution
 
 - Opening book data: lichess-org/chess-openings (CC0), pinned at commit `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`.
+- Game rating table (`src/core/report/rating-table.json`): calibrated from the Lichess open database (CC0), https://database.lichess.org/standard/lichess_db_standard_rated_YYYY-MM.pgn.zst, months 2026-07 to 2026-10, 20,000 eval-annotated games, 5,000 per month (the first part of each month's file, streamed and aborted).

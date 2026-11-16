@@ -85,6 +85,30 @@ describe('analyseGame', () => {
     }
   })
 
+  it('rating is null until complete, then set for both sides', async () => {
+    const gameKey = key()
+    const ac = new AbortController()
+    const partial = await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: ac.signal,
+      onProgress: (_r, done) => {
+        if (done === 10) ac.abort()
+      },
+    })
+    expect(partial.rating).toEqual({ white: null, black: null })
+    const full = await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: new AbortController().signal,
+      onProgress: noop,
+    })
+    expect(full.complete).toBe(true)
+    expect(full.rating.white).not.toBeNull()
+    expect(full.rating.black).not.toBeNull()
+    expect((full.rating.white as number) % 50).toBe(0)
+  })
+
   it('abort halfway caches a partial report and resume analyses only the rest', async () => {
     const gameKey = key()
     const e1 = new FakeEngine()

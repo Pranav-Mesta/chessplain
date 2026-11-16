@@ -12,6 +12,7 @@
     "test:slow": "cross-env SLOW=1 vitest run",
     "e2e": "playwright test",
     "build:openings": "node scripts/build-openings.mjs",
+    "build:rating": "node scripts/calibrate-rating.mjs",
     "postinstall": "node scripts/copy-engine.mjs"
   },
   "dependencies": {
@@ -33,6 +34,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "cross-env": "10.1.0",
     "fake-indexeddb": "6.2.8",
+    "fzstd": "0.1.1",
     "typescript": "5.9.3",
     "vite": "8.3.8",
     "vitest": "5.1.0"
