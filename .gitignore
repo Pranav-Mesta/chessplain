@@ -1,1 +1,12 @@
+node_modules
+dist
+*.log
+*.local
+.vscode/*
+.idea
+.DS_Store
+
 .superpowers/
+public/engine/
+test-results/
+playwright-report/
