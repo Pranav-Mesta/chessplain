@@ -4,15 +4,15 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 
 ## Folder map
 
-- `AGENTS.md`, `LICENSE`
-- `public/_headers` COOP/COEP headers; `public/_redirects` SPA fallback
+- `AGENTS.md`, `README.md`, `LICENSE`
+- `public/_headers` COOP/COEP headers and long cache for `/assets/*` and `/engine/*`. No `_redirects`: Pages serves the SPA when there is no `404.html`
 - `public/engine/` Stockfish binaries, copied by `scripts/copy-engine.mjs`, git-ignored
 - `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5), `scripts/calibrate-rating.mjs`
 - `src/core/math`, `src/core/tree`, `src/core/engine`, `src/core/book`, `src/core/grade`, `src/core/coach`, `src/core/report`, `src/core/data`
 - `src/state/review.ts`, `src/state/url.ts`
-- `src/ui/app` (router, shell, theme), `src/ui/load`, `src/ui/games` (list + cached list store), `src/ui/feedback`, `src/ui/review` (lazy-loaded review page: chessground board, panel tabs, keys; components read the store through `useReview` and keep no cursor), `src/ui/icons`
+- `src/ui/app` (router, shell, theme), `src/ui/load` (load page, recent players, `chessplain:reviews` Continue index), `src/ui/games` (list + cached list store), `src/ui/feedback`, `src/ui/review` (lazy-loaded review page: chessground board, panel tabs, keys; components read the store through `useReview` and keep no cursor), `src/ui/icons`
 - `tests/fixtures/`
-- `e2e/` Playwright tests
+- `e2e/` Playwright tests; `end-to-end.spec.ts` runs the whole journey on the production build (`vite preview`)
 
 ## Rules
 
@@ -20,13 +20,15 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - Only `src/state/review.ts` owns the cursor.
 - Engine: use `stockfish-19-lite.js` when `crossOriginIsolated`, else `stockfish-19-lite-single.js`. Default depth is 16 multi-threaded and 12 single-threaded.
 - Hosting is static (Cloudflare Pages) with COOP/COEP headers (`public/_headers`, mirrored in the Vite dev/preview servers). Under `require-corp`, load no cross-origin fonts, images or scripts. Fonts are self-hosted.
+- The depth setting never goes below 10 (`MIN_DEPTH` in `src/core/report/analyse.ts`); the review root carries `data-engine` with the engine flavour.
+- Vite splits chessground and the opening book into their own chunks; the load route must not import them. The book chunk (about 730 kB) is the one allowed above 500 kB.
 - Every dependency and asset must be GPL-3.0 compatible.
 - Copy: No taglines, helper text or eyebrow labels; hierarchy does the work.
 
 ## Commands
 
 - `npm run dev` dev server
-- `npm run build` typecheck and build
+- `npm run build` typecheck and build (no `_redirects`; chunk limit set in `vite.config.ts`)
 - `npm test` unit tests
 - `npm run test:slow` unit tests including slow engine tests (`SLOW=1`)
 - `npm run e2e` Playwright (needs `npx playwright install chromium`)
