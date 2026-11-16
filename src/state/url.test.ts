@@ -3,7 +3,7 @@ import { decompressFromEncodedURIComponent } from 'lz-string'
 import { parsePgn } from '../core/tree/pgn'
 import { ROOT, addMove, pathFromUcis } from '../core/tree/tree'
 import { createReviewStore } from './review'
-import { cursorFromUrl, cursorToSearch, shareUrl, syncUrl } from './url'
+import { chesscomKey, cursorFromUrl, cursorToSearch, parseChesscomKey, shareUrl, syncUrl } from './url'
 
 const tree = parsePgn('1. e4 e5 2. Nf3 Nc6 *')
 const stubEngine = () => ({
@@ -50,9 +50,18 @@ describe('shareUrl', () => {
     expect(shareUrl({ ...s, source: { kind: 'lichess', key: 'abcd1234' } }, 'https://x.y')).toBe(
       'https://x.y/review/lichess/abcd1234?line=e2e4,e7e5',
     )
-    expect(shareUrl({ ...s, source: { kind: 'chesscom', key: '123' } }, 'https://x.y')).toBe(
-      'https://x.y/review/chesscom/123?line=e2e4,e7e5',
+    expect(shareUrl({ ...s, source: { kind: 'chesscom', key: chesscomKey('SomeUser', '123') } }, 'https://x.y')).toBe(
+      'https://x.y/review/chesscom/someuser/123?line=e2e4,e7e5',
     )
+  })
+})
+
+describe('chesscom key', () => {
+  it('pairs with its parser', () => {
+    expect(chesscomKey('SomeUser', '9')).toBe('someuser/9')
+    expect(parseChesscomKey('someuser/9')).toEqual({ username: 'someuser', gameId: '9' })
+    expect(parseChesscomKey('nokey')).toBeNull()
+    expect(parseChesscomKey('/9')).toBeNull()
   })
 })
 

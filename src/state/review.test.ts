@@ -226,7 +226,9 @@ describe('analysis and live', () => {
     const e = engines[0]!
     let release!: () => void
     e.gate = new Promise((r) => (release = r))
+    const before = e.fens.length
     const p = get().startAnalysis()
+    await vi.waitFor(() => expect(e.fens.length).toBeGreaterThan(before)) // the run has started
     get().setSetting('depth', 8)
     expect(e.depths.every((d) => d === 16)).toBe(true) // the running report kept its depth
     get().stopAnalysis()
@@ -315,6 +317,80 @@ describe('persistence', () => {
     b.get().setSetting('depth', 9)
     await b.get().load(tree, src())
     expect(b.get().settings.depth).toBe(9)
+  })
+})
+
+describe('races and errors', () => {
+  it('surfaces live engine errors and clears them on the next success', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    const e = engines[0]!
+    const orig = e.analyse.bind(e)
+    e.analyse = () => Promise.reject(new Error('engine died'))
+    get().go('/e2e4')
+    await vi.waitFor(() => expect(get().liveError).toBe('engine died'))
+    e.analyse = orig
+    get().go('/e2e4/e7e5')
+    await vi.waitFor(() => expect(get().liveError).toBeNull())
+    expect(get().live.length).toBe(1)
+  })
+  it('keeps a move played while cached lines are loading', async () => {
+    const s = src()
+    await cache.putLines(`${s.kind}:${s.key}`, parsePgn(PGN))
+    const { get } = setup()
+    const p = get().load(tree, s)
+    get().play('e2e4') // before getLines resolves
+    await p
+    expect(get().cursor).toBe('/e2e4')
+    get().play('e7e6')
+    expect(get().tree!.nodes['/e2e4/e7e6']).toBeDefined()
+  })
+  it('start after stop waits for the previous run to settle', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    const e = engines[0]!
+    let release!: () => void
+    e.gate = new Promise((r) => (release = r))
+    const first = get().startAnalysis()
+    get().stopAnalysis()
+    const second = get().startAnalysis()
+    const calls = e.fens.length
+    await Promise.resolve()
+    expect(e.fens.length).toBe(calls) // second has not started a search
+    e.gate = null
+    release()
+    await first
+    await second
+    expect(get().report?.complete).toBe(true)
+    expect(get().progress).toBeNull()
+  })
+  it('a load during an in-flight report leaves the new game untouched', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    let release!: () => void
+    engines[0]!.gate = new Promise((r) => (release = r))
+    const p = get().startAnalysis()
+    const other = parsePgn('1. d4 d5 *')
+    const s2 = src()
+    await get().load(other, s2)
+    release()
+    await p
+    expect(get().source).toEqual(s2)
+    expect(get().tree).toBe(other)
+    expect(get().report).toBeNull()
+    expect(get().progress).toBeNull()
+    expect(get().analysisError).toBeNull()
+  })
+  it('reset flushes the pending save under the old key', async () => {
+    const { get } = setup({ saveDelayMs: 60_000 })
+    const s = src()
+    await get().load(tree, s)
+    get().play('d2d4')
+    get().reset()
+    await vi.waitFor(async () => {
+      const t = await cache.getLines(`${s.kind}:${s.key}`)
+      expect(t?.nodes['/d2d4']).toBeDefined()
+    })
   })
 })
 

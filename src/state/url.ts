@@ -3,6 +3,16 @@ import { toPgn } from '../core/tree/pgn'
 import { ROOT, pathFromUcis, ucisTo, type GameTree, type NodeId } from '../core/tree/tree'
 import type { ReviewState, ReviewStore } from './review'
 
+/** Source key for a chess.com game: '<username lowercased>/<gameId>'. */
+export const chesscomKey = (username: string, gameId: string): string =>
+  `${username.toLowerCase()}/${gameId}`
+
+export function parseChesscomKey(key: string): { username: string; gameId: string } | null {
+  const i = key.indexOf('/')
+  if (i <= 0 || i === key.length - 1) return null
+  return { username: key.slice(0, i), gameId: key.slice(i + 1) }
+}
+
 /** '' for the root, else '?line=uci,uci'. */
 export function cursorToSearch(tree: GameTree, id: NodeId): string {
   const ucis = ucisTo(tree, id)
@@ -31,7 +41,14 @@ export function shareUrl(
   if (source.kind === 'pgn') {
     return `${origin}/review/pgn${search}#${compressToEncodedURIComponent(toPgn(tree))}`
   }
-  return `${origin}/review/${source.kind}/${encodeURIComponent(source.key)}${search}`
+  if (source.kind === 'chesscom') {
+    const k = parseChesscomKey(source.key)
+    const path = k
+      ? `${encodeURIComponent(k.username)}/${encodeURIComponent(k.gameId)}`
+      : encodeURIComponent(source.key)
+    return `${origin}/review/chesscom/${path}${search}`
+  }
+  return `${origin}/review/lichess/${encodeURIComponent(source.key)}${search}`
 }
 
 interface Subscribable {

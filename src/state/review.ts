@@ -36,6 +36,8 @@ export interface ReviewState {
   settings: Settings
   /** message of the last failed report run, cleared when a new one starts */
   analysisError: string | null
+  /** message of the last failed live search, cleared by the next successful live result */
+  liveError: string | null
 }
 
 export interface ReviewActions {
@@ -130,6 +132,8 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
 
   let engine: EngineClient | null = null
   let analysis: AbortController | null = null
+  /** settlement (incl. final cache write) of the latest report run; never rejects */
+  let lastRun: Promise<void> = Promise.resolve()
   let loadToken = 0
   let liveToken = 0
   let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -146,6 +150,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     showTopMoves: true,
     settings: { depth: defaultDepth(), sound: true, boardTheme: 'default', pieceSet: 'default', ...saved },
     analysisError: null,
+    liveError: null,
   })
 
   const store = createStore<ReviewStore>()((set, get) => {
@@ -190,12 +195,14 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
       const eng = engine
       eng
         .analyse(node.fen, { depth: settings.depth, multipv: 2 }, (lines) => {
-          if (token === liveToken && !get().progress) set({ live: lines })
+          if (token === liveToken && !get().progress) set({ live: lines, liveError: null })
         })
         .then((lines) => {
-          if (token === liveToken && !get().progress && lines.length > 0) set({ live: lines })
+          if (token === liveToken && !get().progress && lines.length > 0) set({ live: lines, liveError: null })
         })
-        .catch(() => {})
+        .catch((e: unknown) => {
+          if (token === liveToken) set({ liveError: e instanceof Error ? e.message : String(e) })
+        })
     }
 
     const moveTo = (id: NodeId) => {
@@ -237,7 +244,8 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
         }
         if (token !== loadToken) return
         // Side lines are only valid for the exact same game.
-        if (cached && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: cached })
+        // ...and only if nothing (a play(), say) changed the tree while the read was pending.
+        if (cached && get().tree === tree && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: cached })
         refreshLive()
       },
 
@@ -346,21 +354,29 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
           set({ progress: null, analysisError: error, ...(r ? { report: r } : {}) })
           refreshLive()
         }
-        try {
-          const r = await analyseGame(tree, eng, {
-            depth: settings.depth,
-            gameKey: gameKey(source),
-            signal: ctl.signal,
-            onProgress: (rep, done, total) => {
-              if (analysis !== ctl) return
-              set({ report: rep, progress: { done, total } })
-              set({ live: reportLines(get().cursor) ?? [] })
-            },
-          })
-          finish(r, null)
-        } catch (e) {
-          finish(null, e instanceof Error ? e.message : String(e))
-        }
+        const previous = lastRun
+        const run = (async () => {
+          // A stopped run may still be writing its final report: let it settle first.
+          await previous
+          if (ctl.signal.aborted || loadToken !== myLoad) return finish(null, null)
+          try {
+            const r = await analyseGame(tree, eng, {
+              depth: settings.depth,
+              gameKey: gameKey(source),
+              signal: ctl.signal,
+              onProgress: (rep, done, total) => {
+                if (analysis !== ctl) return
+                set({ report: rep, progress: { done, total } })
+                set({ live: reportLines(get().cursor) ?? [] })
+              },
+            })
+            finish(r, null)
+          } catch (e) {
+            finish(null, e instanceof Error ? e.message : String(e))
+          }
+        })()
+        lastRun = run
+        await run
       },
 
       stopAnalysis() {
