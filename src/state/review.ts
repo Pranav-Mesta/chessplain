@@ -20,7 +20,6 @@ export interface Settings {
   depth: number
   sound: boolean
   boardTheme: string
-  pieceSet: string
 }
 
 export interface ReviewState {
@@ -133,7 +132,6 @@ function readSaved(storage: Pick<Storage, 'getItem'> | null): Partial<Settings> 
     if (typeof o.depth === 'number' && Number.isInteger(o.depth) && o.depth > 0) out.depth = Math.max(MIN_DEPTH, o.depth)
     if (typeof o.sound === 'boolean') out.sound = o.sound
     if (typeof o.boardTheme === 'string') out.boardTheme = o.boardTheme
-    if (typeof o.pieceSet === 'string') out.pieceSet = o.pieceSet
     return out
   } catch {
     return {}
@@ -175,7 +173,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     live: [],
     orientation: 'white',
     showTopMoves: true,
-    settings: { depth: defaultDepth(), sound: true, boardTheme: 'default', pieceSet: 'default', ...saved },
+    settings: { depth: defaultDepth(), sound: true, boardTheme: 'default', ...saved },
     analysisError: null,
     liveError: null,
     engineFlavor: null,

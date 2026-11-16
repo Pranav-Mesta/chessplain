@@ -361,7 +361,10 @@ describe('persistence', () => {
       setItem: (k: string, v: string) => void (mem[k] = v),
     }
     const a = setup({ storage })
-    expect(a.get().settings).toEqual({ depth: 12, sound: true, boardTheme: 'default', pieceSet: 'default' })
+    expect(a.get().settings).toEqual({ depth: 12, sound: true, boardTheme: 'default' })
+    mem['chessplain:settings'] = JSON.stringify({ pieceSet: 'alpha' }) // a setting that no longer exists
+    expect(setup({ storage }).get().settings).not.toHaveProperty('pieceSet')
+    delete mem['chessplain:settings']
     a.get().setSetting('sound', false)
     a.get().setSetting('depth', 14)
     expect(JSON.parse(mem['chessplain:settings']!)).toMatchObject({ sound: false, depth: 14 })
