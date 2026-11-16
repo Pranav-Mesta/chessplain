@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EngineClient, EngineLine } from '../engine/engine'
 import { EngineError } from '../engine/engine'
 import { parsePgn } from '../tree/pgn'
@@ -230,7 +230,7 @@ describe('analyseGame', () => {
     expect(e2.calls).toHaveLength(plies)
   })
 
-  it('an abort during replay keeps the longer cache', async () => {
+  it('an abort while reopening keeps the longer cache', async () => {
     const gameKey = key()
     const ac1 = new AbortController()
     await analyseGame(tree, new FakeEngine(), {
@@ -247,9 +247,7 @@ describe('analyseGame', () => {
       depth: 10,
       gameKey,
       signal: ac2.signal,
-      onProgress: (_r, done) => {
-        if (done === 5) ac2.abort()
-      },
+      onProgress: () => ac2.abort(),
     })
     expect((await cache.get(gameKey, 10))?.analysed).toBe(20)
   })
@@ -414,6 +412,43 @@ describe('analyseGame', () => {
     expect(bg5.winLoss).toBeGreaterThan(9)
     // the graph shows the drop, from the alternative's value
     expect(r.evals[16]! - r.evals[17]!).toBeGreaterThan(9)
+  })
+
+  it('a cached prefix is reported once, then each new position', async () => {
+    const gameKey = key()
+    const ac = new AbortController()
+    await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: ac.signal,
+      onProgress: (_r, done) => {
+        if (done === 20) ac.abort()
+      },
+    })
+    const seen: number[] = []
+    const e = new FakeEngine()
+    await analyseGame(tree, e, { depth: 10, gameKey, signal: new AbortController().signal, onProgress: (_r, done) => seen.push(done) })
+    expect(seen).toEqual(Array.from({ length: plies + 1 - 19 }, (_, i) => 20 + i))
+    expect(e.calls).toHaveLength(plies - 20)
+  })
+
+  it('carries on without the cache when IndexedDB fails', async () => {
+    const get = vi.spyOn(cache, 'get').mockRejectedValue(new DOMException('blocked', 'InvalidStateError'))
+    const put = vi.spyOn(cache, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+    try {
+      const r = await analyseGame(tree, new FakeEngine(), {
+        depth: 10,
+        gameKey: key(),
+        signal: new AbortController().signal,
+        onProgress: noop,
+      })
+      expect(r.complete).toBe(true)
+      expect(put).toHaveBeenCalled()
+      expect(get).toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+      put.mockRestore()
+    }
   })
 
   it('treats an empty result for a live position as an engine failure', async () => {

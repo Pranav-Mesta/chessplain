@@ -5,7 +5,7 @@ import { makeSanAndPlay } from 'chessops/san'
 import type { Color, NormalMove, Role, Square } from 'chessops/types'
 import { makeSquare, opposite, parseUci, squareRank } from 'chessops/util'
 import { isSacrifice } from '../grade/brilliant'
-import type { Graded, MoveContext } from '../grade/grade'
+import type { BoardFacts, Graded, MoveContext } from '../grade/grade'
 import { playUci, positionFromFen } from '../tree/tree'
 
 export type Motif =
@@ -224,8 +224,8 @@ function develops(before: Position, move: NormalMove, mover: Color): Motif | nul
   return null
 }
 
-/** Every motif found for the move, highest priority first. */
-export function detectMotifs(ctx: MoveContext, graded: Graded): Motif[] {
+/** Every motif found for the move, highest priority first. `facts`: classify's checks for the same move. */
+export function detectMotifs(ctx: MoveContext, graded: Graded, facts?: BoardFacts): Motif[] {
   const before = positionFromFen(ctx.fenBefore)
   const parsed = parseUci(ctx.uci)
   if (!before || !parsed || !('from' in parsed)) return []
@@ -243,7 +243,7 @@ export function detectMotifs(ctx: MoveContext, graded: Graded): Motif[] {
 
   const lost = losesMaterial(ctx, graded, before)
   if (lost) found.push(lost)
-  else if (isSacrifice(ctx.fenBefore, ctx.uci, ctx.after[0]?.pv ?? [])) {
+  else if (facts ? facts.sacrifice : isSacrifice(ctx.fenBefore, ctx.uci, ctx.after[0]?.pv ?? [])) {
     const s = sacrificed(after, move.to, mover)
     if (s) found.push({ kind: 'sacrifice', ...s })
   } else {

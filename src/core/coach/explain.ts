@@ -1,7 +1,7 @@
 import type { Role } from 'chessops/types'
 import { parseSquare } from 'chessops/util'
 import { openingName } from '../book/book'
-import type { Grade, Graded, MoveContext } from '../grade/grade'
+import type { BoardFacts, Grade, Graded, MoveContext } from '../grade/grade'
 import { playUci, positionFromFen } from '../tree/tree'
 import { detectMotifs, type Motif } from './motifs'
 
@@ -82,7 +82,7 @@ function clause(m: Motif, ctx: MoveContext, ply: number, bad: boolean, sacrifice
 }
 
 /** One plain-English sentence for a graded move: grade phrase, one motif, and the better move when it wasn't best. */
-export function explain(ctx: MoveContext, graded: Graded, bestSan: string): string {
+export function explain(ctx: MoveContext, graded: Graded, bestSan: string, facts?: BoardFacts): string {
   const ply = plyOf(ctx.fenBefore)
   const { grade } = graded
 
@@ -97,7 +97,7 @@ export function explain(ctx: MoveContext, graded: Graded, bestSan: string): stri
     return name ? `${lead} in the ${name}.` : `${lead}.`
   }
 
-  const motifs = detectMotifs(ctx, graded)
+  const motifs = detectMotifs(ctx, graded, facts)
   // Never describe lost material on a move graded good or better.
   const usable = motifs.filter((m) => m.kind !== 'losesMaterial' || !(POSITIVE.includes(grade) || NEAR_BEST.includes(grade)))
   const primary = usable[0]

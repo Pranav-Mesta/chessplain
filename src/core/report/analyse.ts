@@ -1,9 +1,9 @@
 import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
 import { explain } from '../coach/explain'
 import { backedUpWins, sideToMove } from '../grade/backup'
-import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
+import { BoardFacts, classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
-import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
+import { mainline, playUci, positionFromFen, type GameTree, type MoveNode, type NodeId } from '../tree/tree'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 
@@ -82,24 +82,31 @@ function sanOf(fen: string, uci: string): string {
 
 const isTerminal = (fen: string) => positionFromFen(fen)?.isEnd() ?? false
 
+/** What later snapshots of the same run reuse, by ply index. */
+interface Memo {
+  /**
+   * explanations, reused while the Graded values stay the same (a later position can change an
+   * earlier ply's values, see backedUpWins)
+   */
+  explanations: { key: string; text: string }[]
+  /** board-only checks: a ply's position, move and lines never change once both sides are known */
+  facts: BoardFacts[]
+}
+
 /**
  * Builds the report from the lines known so far. `known` positions (0..known-1)
  * are analysed; moves whose before and after are both known are graded.
  */
 function build(
   tree: GameTree,
+  moves: MoveNode[],
+  fens: string[],
   opts: AnalyseOptions,
   lines: EngineLine[][],
   known: number,
-  total: number,
-  /**
-   * explanations by ply index, reused by later snapshots while the Graded values stay the
-   * same (a later position can change an earlier ply's values, see backedUpWins)
-   */
-  explanations: { key: string; text: string }[],
+  memo: Memo,
 ): GameReport {
-  const moves = mainline(tree)
-  const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
+  const total = fens.length
   const plies: Record<NodeId, PlyReport> = {}
   const counts = { white: emptyCounts(), black: emptyCounts() }
   // One set of values for grades, the graph, accuracy and rating: each position's value backed
@@ -135,16 +142,17 @@ function build(
       prevWasCapture: i > 0 ? (moves[i - 1]?.san.includes('x') ?? false) : undefined,
       values: { before: backed[i] ?? 50, after: 100 - (backed[i + 1] ?? 50) },
     }
-    const g = classify(ctx)
+    const facts = (memo.facts[i] ??= new BoardFacts(ctx))
+    const g = classify(ctx, facts)
     prev = g.grade
     counts[mover][g.grade]++
     // Every Graded field explain() may read, so text from superseded values is never kept.
     const r1 = (x: number) => x.toFixed(1)
     const key = `${g.grade} ${g.bestUci} ${r1(g.winLoss)} ${r1(g.winBefore)} ${r1(g.winAfter)}`
-    let cached = explanations[i]
+    let cached = memo.explanations[i]
     if (cached?.key !== key) {
-      cached = { key, text: explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci)) }
-      explanations[i] = cached
+      cached = { key, text: explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci), facts) }
+      memo.explanations[i] = cached
     }
     const explanation = cached.text
     plies[m.id] = { ...g, id: m.id, explanation, lines: lines[i + 1] ?? [] }
@@ -183,6 +191,28 @@ function build(
   }
 }
 
+/** Lets input and rendering run between snapshots of a live run. */
+const yieldToEventLoop = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+/**
+ * The report cache is a convenience: when IndexedDB is blocked or full, analysis carries on
+ * without it.
+ */
+async function cachedReport(gameKey: string, depth: number): Promise<GameReport | undefined> {
+  try {
+    return await cache.get(gameKey, depth)
+  } catch {
+    return undefined
+  }
+}
+async function saveReport(r: GameReport): Promise<void> {
+  try {
+    await cache.put(r)
+  } catch {
+    // not cached; the run itself is unaffected
+  }
+}
+
 /** Analyses every position of the mainline at `opts.depth`, raised to at least MIN_DEPTH. */
 export async function analyseGame(
   tree: GameTree,
@@ -196,7 +226,7 @@ export async function analyseGame(
 
   // Resume: reuse the lines of every contiguous position already cached.
   const lines: EngineLine[][] = []
-  const cached = await cache.get(opts.gameKey, opts.depth)
+  const cached = await cachedReport(opts.gameKey, opts.depth)
   const stored = cached?.analysed ?? 0
   if (cached && stored >= 1) {
     lines[0] = cached.rootLines
@@ -210,35 +240,38 @@ export async function analyseGame(
 
   const onAbort = () => engine.stop()
   opts.signal.addEventListener('abort', onAbort)
+  const memo: Memo = { explanations: [], facts: [] }
   let known = 0
-  const explanations: { key: string; text: string }[] = []
-  const snapshot = () => build(tree, opts, lines, known, total, explanations)
+  let last: GameReport | undefined
+  const snapshot = () => (last = build(tree, moves, fens, opts, lines, known, memo))
   try {
+    // The cached prefix needs no engine work: one snapshot for all of it.
+    while (known < total && lines[known] !== undefined) known++
+    if (known > 0 && !opts.signal.aborted) opts.onProgress(snapshot(), known, total)
     while (known < total) {
       if (opts.signal.aborted) break
       const fen = fens[known] as string
-      if (lines[known] === undefined) {
-        if (isTerminal(fen)) lines[known] = []
-        else {
-          // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
-          const result = await engine.analyse(fen, { depth: opts.depth, multipv: 2 })
-          if (opts.signal.aborted) break // a stopped search is not a finished one
-          if (result.length === 0) throw new EngineError('engine returned no lines')
-          lines[known] = result
-        }
+      if (isTerminal(fen)) lines[known] = []
+      else {
+        // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
+        const result = await engine.analyse(fen, { depth: opts.depth, multipv: 2 })
+        if (opts.signal.aborted) break // a stopped search is not a finished one
+        if (result.length === 0) throw new EngineError('engine returned no lines')
+        lines[known] = result
       }
       known++
       const r = snapshot()
-      if (known > stored && known % SAVE_EVERY === 0 && known < total) await cache.put(r)
+      if (known > stored && known % SAVE_EVERY === 0 && known < total) await saveReport(r)
       opts.onProgress(r, known, total)
+      if (known < total) await yieldToEventLoop()
     }
   } catch (err) {
-    await cache.put(snapshot())
+    await saveReport(last?.analysed === known ? last : snapshot())
     throw err
   } finally {
     opts.signal.removeEventListener('abort', onAbort)
   }
-  const report = snapshot()
-  await cache.put(report)
+  const report = last?.analysed === known ? last : snapshot()
+  await saveReport(report)
   return report
 }

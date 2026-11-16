@@ -1,7 +1,7 @@
 import { isBook } from '../book/book'
 import type { EngineLine } from '../engine/uci'
 import { winPercent, type Color } from '../math/winchance'
-import { playUci, positionFromFen } from '../tree/tree'
+import { playUci, positionFromFen, type Played } from '../tree/tree'
 import { isSacrifice } from './brilliant'
 import { isObvious } from './great'
 
@@ -87,10 +87,48 @@ function terminalWin(fenAfter: string, fallback: number): number {
   return fallback
 }
 
-export function classify(ctx: MoveContext): Graded {
+/**
+ * The board-only checks behind a grade. They depend only on the position, the move, the PV
+ * after it and the previous move, never on values, so a report can keep one set per ply while
+ * later positions revise the values. Each check runs at most once, and only when first read.
+ */
+export class BoardFacts {
+  #played?: Played
+  #book?: boolean
+  #forced?: boolean
+  #sacrifice?: boolean
+  #obvious?: boolean
+  readonly ctx: MoveContext
+  constructor(ctx: MoveContext) {
+    this.ctx = ctx
+  }
+  get played(): Played {
+    return (this.#played ??= playUci(this.ctx.fenBefore, this.ctx.uci))
+  }
+  get book(): boolean {
+    return (this.#book ??= isBook(this.played.fen))
+  }
+  /** the only legal move, or checkmate */
+  get forced(): boolean {
+    return (this.#forced ??=
+      legalMoveCount(this.ctx.fenBefore) === 1 || positionFromFen(this.played.fen)?.isCheckmate() === true)
+  }
+  get sacrifice(): boolean {
+    return (this.#sacrifice ??= isSacrifice(this.ctx.fenBefore, this.played.uci, this.ctx.after[0]?.pv ?? []))
+  }
+  get obvious(): boolean {
+    return (this.#obvious ??= isObvious(this.ctx.fenBefore, this.played.uci, this.ctx.prevUci, this.ctx.prevWasCapture))
+  }
+}
+
+/**
+ * Grades the move. `facts` may carry board checks already run for the same move, PV and previous
+ * move (see BoardFacts); the grade is the same either way.
+ */
+export function classify(ctx: MoveContext, facts: BoardFacts = new BoardFacts(ctx)): Graded {
   const { mover } = ctx
   const opponent: Color = mover === 'white' ? 'black' : 'white'
-  const played = playUci(ctx.fenBefore, ctx.uci)
+  const played = facts.played
   const best = ctx.before[0]
   const engineBestUci = best?.pv[0] ?? played.uci
 
@@ -122,17 +160,17 @@ export function classify(ctx: MoveContext): Graded {
   const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
   const out = (grade: Grade): Graded => ({ grade, winLoss, winBefore, winAfter, bestUci })
 
-  if (isBook(played.fen)) return out('book')
+  if (facts.book) return out('book')
 
   // The only legal move, or checkmate, is best by definition: never great or brilliant
   // (otherwise mate in 1 against a losing second line, like 17.Rd8#, would be great).
-  if (legalMoveCount(ctx.fenBefore) === 1 || positionFromFen(played.fen)?.isCheckmate()) return out('best')
+  if (facts.forced) return out('best')
 
   if (
     (isBest || winLoss < 3) &&
     winBefore <= BRILLIANT_MAX_WIN_BEFORE &&
     winAfter >= 50 &&
-    isSacrifice(ctx.fenBefore, played.uci, afterLine?.pv ?? [])
+    facts.sacrifice
   )
     return out('brilliant')
 
@@ -151,7 +189,7 @@ export function classify(ctx: MoveContext): Graded {
       winBefore - altWin >= GREAT_GAP &&
       altWin < (forcesMate ? GREAT_MAX_SECOND_WIN_VS_MATE : GREAT_MAX_SECOND_WIN) &&
       !mated &&
-      !isObvious(ctx.fenBefore, played.uci, ctx.prevUci, ctx.prevWasCapture)
+      !facts.obvious
     )
       return out('great')
     return out('best')
