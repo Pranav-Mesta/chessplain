@@ -30,6 +30,31 @@ const PATHS = {
       <path d="M8 9h4.5M8 12h4.5" />
     </>
   ),
+  first: <path d="M5 4v12M15 5l-6 5 6 5" />,
+  prev: <path d="M12.5 5l-5 5 5 5" />,
+  last: <path d="M15 4v12M5 5l6 5-6 5" />,
+  flip: <path d="M6 3v13M3 13l3 3 3-3M14 17V4M11 7l3-3 3 3" />,
+  sound: (
+    <>
+      <path d="M4 8h3l4-3.5v11L7 12H4z" />
+      <path d="M14 7.5a3.5 3.5 0 010 5" />
+    </>
+  ),
+  mute: (
+    <>
+      <path d="M4 8h3l4-3.5v11L7 12H4z" />
+      <path d="M14 8l4 4M18 8l-4 4" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M8.5 11.5a3 3 0 004.2 0l2.8-2.8a3 3 0 00-4.2-4.2l-.9.9" />
+      <path d="M11.5 8.5a3 3 0 00-4.2 0l-2.8 2.8a3 3 0 004.2 4.2l.9-.9" />
+    </>
+  ),
+  share: <path d="M10 3v9M6.5 6.5L10 3l3.5 3.5M4.5 11v5h11v-5" />,
+  close: <path d="M5 5l10 10M15 5L5 15" />,
+  check: <path d="M4.5 10.5l3.5 3.5 7.5-8" />,
 } as const
 
 export type IconName = keyof typeof PATHS

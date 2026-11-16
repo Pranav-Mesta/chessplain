@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon, Logo } from '../icons/Icon'
 import { setTheme, useTheme } from './theme'
@@ -7,13 +7,17 @@ import './shell.css'
 export interface ShellProps {
   /** Desktop breadcrumb after the wordmark. */
   crumb?: { to: string; label: string }
-  /** Mobile back button, shown in place of the wordmark. */
-  back?: { to: string; label: string }
+  /** Mobile back button, shown in place of the wordmark. `onClick` may take over (e.g. history back). */
+  back?: { to: string; label: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }
+  /** Desktop context after the wordmark, in place of a breadcrumb. */
+  heading?: ReactNode
   /** Mobile title next to the back button. */
   title?: ReactNode
   actions?: ReactNode
   /** Thin progress line under the bar. */
   busy?: boolean
+  /** Determinate progress line under the bar. */
+  progress?: { done: number; total: number; label: string } | null
   /** document.title prefix. */
   docTitle?: string
   children: ReactNode
@@ -29,7 +33,7 @@ function ThemeButton() {
   )
 }
 
-export function Shell({ crumb, back, title, actions, busy, docTitle, children }: ShellProps) {
+export function Shell({ crumb, back, heading, title, actions, busy, progress, docTitle, children }: ShellProps) {
   useEffect(() => {
     document.title = docTitle ? `${docTitle} · Chessplain` : 'Chessplain'
   }, [docTitle])
@@ -41,7 +45,7 @@ export function Shell({ crumb, back, title, actions, busy, docTitle, children }:
           Chessplain
         </Link>
         {back && (
-          <Link className="tb-btn tb-back only-m" to={back.to} aria-label={back.label}>
+          <Link className="tb-btn tb-back only-m" to={back.to} aria-label={back.label} onClick={back.onClick}>
             <Icon name="back" size={22} />
           </Link>
         )}
@@ -55,11 +59,29 @@ export function Shell({ crumb, back, title, actions, busy, docTitle, children }:
             </Link>
           </>
         )}
+        {heading && (
+          <>
+            <span className="tb-sep only-d" />
+            <div className="tb-heading only-d">{heading}</div>
+          </>
+        )}
         <div className="tb-actions">
           {actions}
           <ThemeButton />
         </div>
-        {busy && (
+        {progress && (
+          <div
+            className="progress progress-det"
+            role="progressbar"
+            aria-label={progress.label}
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.done}
+          >
+            <i style={{ transform: `scaleX(${progress.total ? progress.done / progress.total : 0})` }} />
+          </div>
+        )}
+        {busy && !progress && (
           <div className="progress" role="progressbar" aria-label="Loading">
             <i />
           </div>

@@ -58,7 +58,7 @@ export const GameRow = memo(function GameRow({ game, username }: { game: GameSum
     )
   }
   return (
-    <Link className="tr" data-row to={reviewPath(game, username)}>
+    <Link className="tr" data-row to={reviewPath(game, username)} state={{ username }}>
       {cells}
     </Link>
   )

@@ -133,3 +133,27 @@
     height: var(--tap);
   }
 }
+
+/* Desktop context: game title and subtitle. */
+.tb-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  white-space: nowrap;
+}
+.tb-title {
+  font-weight: var(--weight-semibold);
+  color: var(--shell-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-sub {
+  color: var(--shell-text-2);
+}
+.progress.progress-det i {
+  width: 100%;
+  animation: none;
+  transform-origin: left;
+  transition: transform var(--dur-eval) var(--ease-out);
+}

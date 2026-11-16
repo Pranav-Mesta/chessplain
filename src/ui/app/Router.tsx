@@ -1,7 +1,6 @@
 import { Outlet, RouterProvider, ScrollRestoration, createBrowserRouter } from 'react-router'
 import { GameListPage } from '../games/GameListPage'
 import { LoadPage } from '../load/LoadPage'
-import { ReviewPage } from '../review/ReviewPage'
 import { NotFound } from './NotFound'
 
 function Root() {
@@ -14,15 +13,18 @@ function Root() {
   )
 }
 
+/** The review page (board, engine, opening book) loads on demand, so the load page stays light. */
+const review = () => import('../review/ReviewPage').then((m) => ({ Component: m.ReviewPage }))
+
 export const router = createBrowserRouter([
   {
     element: <Root />,
     children: [
       { path: '/', element: <LoadPage /> },
       { path: '/:site/:username', element: <GameListPage /> },
-      { path: '/review/lichess/:gameId', element: <ReviewPage /> },
-      { path: '/review/chesscom/:username/:gameId', element: <ReviewPage /> },
-      { path: '/review/pgn', element: <ReviewPage /> },
+      { path: '/review/lichess/:gameId', lazy: review },
+      { path: '/review/chesscom/:username/:gameId', lazy: review },
+      { path: '/review/pgn', lazy: review },
       { path: '*', element: <NotFound /> },
     ],
   },
