@@ -1,0 +1,278 @@
+/*
+  Chessplain design tokens. Source of truth: DESIGN.md.
+  Theme: light by default, dark via prefers-color-scheme, forced with
+  [data-theme="light" | "dark"] on <html>.
+  Board themes: [data-board="club" | walnut | slate | ink | coral | night].
+*/
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* Type. Hanken Grotesk is self-hosted via @fontsource-variable/hanken-grotesk (OFL-1.1). */
+    --font-ui: 'Hanken Grotesk Variable', 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+    --font-pieces: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
+
+    --text-xs: 0.75rem;    /* 12  coordinates, counts */
+    --text-sm: 0.8125rem;  /* 13  secondary rows, table cells */
+    --text-md: 0.875rem;   /* 14  UI body, move list */
+    --text-lg: 1rem;       /* 16  coach line, inputs */
+    --text-xl: 1.25rem;    /* 20  panel titles, player names (mobile headings) */
+    --text-2xl: 1.75rem;   /* 28  page titles */
+    --text-3xl: 2.5rem;    /* 40  load wordmark, mobile accuracy */
+    --text-4xl: 3.5rem;    /* 56  accuracy figures */
+
+    --leading-tight: 1.15;
+    --leading-ui: 1.4;
+    --leading-read: 1.5;
+    --tracking-display: -0.025em;
+    --tracking-ui: -0.005em;
+
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+
+    /* Spacing (4px grid) */
+    --space-0: 2px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 32px;
+    --space-8: 40px;
+    --space-9: 56px;
+    --space-10: 72px;
+
+    /* Radii */
+    --radius-xs: 3px;     /* grade glyph squares, focus inset */
+    --radius-sm: 6px;     /* buttons, inputs, rows */
+    --radius-md: 10px;    /* panels, cards, popovers */
+    --radius-lg: 16px;    /* mobile sheet top corners */
+    --radius-board: 4px;  /* the board's printed border */
+    --radius-pill: 999px; /* chips, segmented tracks */
+
+    /* Layout */
+    --topbar-h: 52px;
+    --panel-w: 432px;
+    --board-band: 18px;          /* printed border around the board (desktop) */
+    --board-band-mobile: 12px;
+    --thumbbar-h: 64px;          /* mobile controls, plus env(safe-area-inset-bottom) */
+    --row-h: 52px;               /* game list row, desktop */
+    --row-h-mobile: 64px;
+    --tap: 44px;                 /* minimum hit target */
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);      /* expo out: reveals, eval */
+    --ease-move: cubic-bezier(0.25, 0.8, 0.25, 1);  /* piece slide */
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);   /* sheet, iOS-like */
+    --dur-instant: 80ms;   /* hover, press */
+    --dur-move: 180ms;     /* piece slide between plies */
+    --dur-reveal: 220ms;   /* grade glyph reveal */
+    --dur-eval: 320ms;     /* eval bar and graph cursor */
+    --dur-sheet: 360ms;    /* sheet detent change */
+
+    /* Colour: light (club hall by day) */
+    --bg: #eef0ea;
+    --surface: #fbfcf9;
+    --surface-2: #e4e8e0;
+    --surface-3: #d9dfd5;
+    --line: #d3d9cf;
+    --line-strong: #b7c0b3;
+    --text: #15211b;
+    --text-2: #46544c;
+    --text-3: #5f6c64;
+    --accent: #1d6b48;
+    --accent-hover: #175a3c;
+    --accent-ink: #f4f6ef;
+    --accent-soft: #d6e7dc;
+    --focus: #2a7d57;
+    --selection: #c5dccd;
+    --shell: #173a2b;
+    --shell-2: #1f4a37;
+    --shell-text: #eef1e6;
+    --shell-text-2: #b5c7ba;
+    --danger: #b3362f;
+    --danger-soft: #f6e1de;
+    --warn: #8a5a00;
+    --warn-soft: #f5ead2;
+    --shadow-1: 0 1px 2px rgba(21, 33, 27, 0.06), 0 1px 1px rgba(21, 33, 27, 0.04);
+    --shadow-2: 0 8px 24px -8px rgba(21, 33, 27, 0.18), 0 2px 6px rgba(21, 33, 27, 0.06);
+    --shadow-sheet: 0 -12px 32px -12px rgba(21, 33, 27, 0.22);
+
+    /* Eval */
+    --eval-white: #f3f1e7;
+    --eval-black: #1b2420;
+    --eval-mid: rgba(127, 140, 132, 0.6);
+    --graph-white: #d8dccf;
+    --graph-black: #2b3731;
+    --graph-line: #15211b;
+    --graph-cursor: var(--accent);
+
+    /* Grades: fill colour for the glyph shape; glyph ink is --grade-ink */
+    --grade-ink: #ffffff;
+    --g-brilliant: #128a86;
+    --g-great: #2f6fc4;
+    --g-best: #3d8a2c;
+    --g-excellent: #6f9a2a;
+    --g-good: #6d7d70;
+    --g-book: #8a6a45;
+    --g-inaccuracy: #a67b00;
+    --g-mistake: #d0661c;
+    --g-blunder: #c43a33;
+    --g-miss: #b23d78;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #0d1411;
+    --surface: #131c18;
+    --surface-2: #1a2520;
+    --surface-3: #223029;
+    --line: #24322b;
+    --line-strong: #34463d;
+    --text: #e7ebe1;
+    --text-2: #a9b6ad;
+    --text-3: #8a978f;
+    --accent: #6fc495;
+    --accent-hover: #86d2a8;
+    --accent-ink: #0b1510;
+    --accent-soft: #1d3a2b;
+    --focus: #8fd6ae;
+    --selection: #2a4a39;
+    --shell: #0a110e;
+    --shell-2: #14211b;
+    --shell-text: #e7ebe1;
+    --shell-text-2: #94a399;
+    --danger: #f0776c;
+    --danger-soft: #3a1c19;
+    --warn: #e9b949;
+    --warn-soft: #33290f;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow-sheet: 0 -16px 40px -12px rgba(0, 0, 0, 0.7);
+    --eval-white: #eceadf;
+    --eval-black: #0a0f0c;
+    --graph-white: #3a4840;
+    --graph-black: #18221d;
+    --graph-line: #e7ebe1;
+    --grade-ink: #0b120e;
+    --g-brilliant: #1fb3ad;
+    --g-great: #4f8fe6;
+    --g-best: #5aae45;
+    --g-excellent: #93b93c;
+    --g-good: #8a998d;
+    --g-book: #a8845a;
+    --g-inaccuracy: #d8a514;
+    --g-mistake: #e97d2e;
+    --g-blunder: #e5544b;
+    --g-miss: #d0569a;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      color-scheme: dark;
+      --bg: #0d1411;
+      --surface: #131c18;
+      --surface-2: #1a2520;
+      --surface-3: #223029;
+      --line: #24322b;
+      --line-strong: #34463d;
+      --text: #e7ebe1;
+      --text-2: #a9b6ad;
+      --text-3: #8a978f;
+      --accent: #6fc495;
+      --accent-hover: #86d2a8;
+      --accent-ink: #0b1510;
+      --accent-soft: #1d3a2b;
+      --focus: #8fd6ae;
+      --selection: #2a4a39;
+      --shell: #0a110e;
+      --shell-2: #14211b;
+      --shell-text: #e7ebe1;
+      --shell-text-2: #94a399;
+      --danger: #f0776c;
+      --danger-soft: #3a1c19;
+      --warn: #e9b949;
+      --warn-soft: #33290f;
+      --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow-2: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+      --shadow-sheet: 0 -16px 40px -12px rgba(0, 0, 0, 0.7);
+      --eval-white: #eceadf;
+      --eval-black: #0a0f0c;
+      --graph-white: #3a4840;
+      --graph-black: #18221d;
+      --graph-line: #e7ebe1;
+      --grade-ink: #0b120e;
+      --g-brilliant: #1fb3ad;
+      --g-great: #4f8fe6;
+      --g-best: #5aae45;
+      --g-excellent: #93b93c;
+      --g-good: #8a998d;
+      --g-book: #a8845a;
+      --g-inaccuracy: #d8a514;
+      --g-mistake: #e97d2e;
+      --g-blunder: #e5544b;
+      --g-miss: #d0569a;
+    }
+  }
+
+  /* Board themes. --sq-* squares, --band board border, --coord printed coordinates. */
+  :root,
+  [data-board='club'] {
+    --sq-light: #e8e4cf;
+    --sq-dark: #5e8566;
+    --band: #263d2e;
+    --coord: #d9d6c0;
+    --sq-last: rgba(222, 196, 74, 0.5);
+    --sq-check: rgba(214, 64, 52, 0.55);
+    --arrow-best: rgba(29, 120, 78, 0.85);
+    --arrow-alt: rgba(47, 111, 196, 0.7);
+  }
+  [data-board='walnut'] {
+    --sq-light: #ecd7b4;
+    --sq-dark: #a9784e;
+    --band: #4f3523;
+    --coord: #f1dfc1;
+    --sq-last: rgba(234, 208, 86, 0.5);
+  }
+  [data-board='slate'] {
+    --sq-light: #dde3ea;
+    --sq-dark: #778ba1;
+    --band: #333f4d;
+    --coord: #e3e8ee;
+    --sq-last: rgba(122, 186, 220, 0.5);
+  }
+  [data-board='ink'] {
+    --sq-light: #f5f5f1;
+    --sq-dark: #a3a39c;
+    --band: #1b1b19;
+    --coord: #f5f5f1;
+    --sq-last: rgba(240, 206, 60, 0.55);
+  }
+  [data-board='coral'] {
+    --sq-light: #f3e4dc;
+    --sq-dark: #c47d6a;
+    --band: #5e3127;
+    --coord: #f6e7df;
+    --sq-last: rgba(238, 200, 92, 0.5);
+  }
+  [data-board='night'] {
+    --sq-light: #8e98ab;
+    --sq-dark: #4b5468;
+    --band: #1d212a;
+    --coord: #c9cfdb;
+    --sq-last: rgba(196, 178, 96, 0.5);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --dur-move: 0ms;
+      --dur-reveal: 0ms;
+      --dur-eval: 0ms;
+      --dur-sheet: 0ms;
+    }
+  }
+}
