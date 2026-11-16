@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { EngineError, UciEngine, type Transport } from './engine'
+import { afterEach, describe, expect, it } from 'vitest'
+import { EngineError, FallbackEngine, UciEngine, createEngine, type Flavor, type Transport } from './engine'
 
 function fake() {
   const sent: string[] = []
@@ -159,5 +159,88 @@ describe('UciEngine', () => {
     expect(await b).toEqual([])
     expect(f.terminated()).toBe(1)
     await expect(e.analyse('fenC', { depth: 5, multipv: 1 })).rejects.toBeInstanceOf(EngineError)
+  })
+})
+
+describe('FallbackEngine', () => {
+  /** A maker that records each flavour and keeps its fake transport. */
+  function maker(failing: Flavor[]) {
+    const made: { flavor: Flavor; f: ReturnType<typeof fake> }[] = []
+    const make = (flavor: Flavor) => {
+      const f = fake()
+      if (failing.includes(flavor)) f.transport.send = () => queueMicrotask(() => f.error(`${flavor} failed to load`))
+      made.push({ flavor, f })
+      return new UciEngine(f.transport, flavor)
+    }
+    return { make, made }
+  }
+
+  it('reruns a search on lite-single when lite fails to start, and stays there', async () => {
+    const m = maker(['lite'])
+    let fellBack = 0
+    const e = new FallbackEngine(m.make, () => fellBack++)
+    expect(e.flavor).toBe('lite')
+    const a = e.analyse('fenA', { depth: 5, multipv: 1 })
+    await tick()
+    await tick()
+    expect(m.made.map((x) => x.flavor)).toEqual(['lite', 'lite-single'])
+    expect(e.flavor).toBe('lite-single')
+    expect(e.defaultDepth).toBe(12)
+    const single = m.made[1]!.f
+    single.emit('info depth 5 multipv 1 score cp 10 pv e2e4')
+    single.emit('bestmove e2e4')
+    expect((await a)[0]?.pv).toEqual(['e2e4'])
+    expect(fellBack).toBe(1)
+    expect(m.made[0]!.f.terminated()).toBeGreaterThan(0)
+  })
+
+  it('recovers from a crash mid-search the same way', async () => {
+    const m = maker([])
+    const e = new FallbackEngine(m.make)
+    const a = e.analyse('fenA', { depth: 5, multipv: 1 })
+    await tick()
+    m.made[0]!.f.error('oom')
+    await tick()
+    expect(e.flavor).toBe('lite-single')
+    const single = m.made[1]!.f
+    expect(single.sent).toContain('position fen fenA')
+    single.emit('info depth 5 multipv 1 score cp 3 pv d2d4')
+    single.emit('bestmove d2d4')
+    expect((await a)[0]?.pv).toEqual(['d2d4'])
+  })
+
+  it('falls back only once: a failing lite-single surfaces', async () => {
+    const m = maker(['lite', 'lite-single'])
+    const e = new FallbackEngine(m.make)
+    await expect(e.analyse('fenA', { depth: 5, multipv: 1 })).rejects.toThrow('lite-single failed to load')
+    expect(m.made).toHaveLength(2)
+    await expect(e.analyse('fenB', { depth: 5, multipv: 1 })).rejects.toBeInstanceOf(EngineError)
+    expect(m.made).toHaveLength(2)
+  })
+})
+
+describe('createEngine', () => {
+  const g = globalThis as { crossOriginIsolated?: boolean }
+  const was = g.crossOriginIsolated
+  afterEach(() => void (g.crossOriginIsolated = was))
+
+  it('honours a forced flavour, and runs single-threaded for the session after a fallback', async () => {
+    g.crossOriginIsolated = true
+    const flavors: Flavor[] = []
+    const make = (flavor: Flavor) => {
+      flavors.push(flavor)
+      const f = fake()
+      if (flavor === 'lite') f.transport.send = () => queueMicrotask(() => f.error('no threads'))
+      return new UciEngine(f.transport, flavor)
+    }
+    expect(createEngine('lite-single', make).flavor).toBe('lite-single')
+    const e = createEngine(undefined, make)
+    expect(e.flavor).toBe('lite')
+    void e.analyse('fenA', { depth: 5, multipv: 1 }).catch(() => {})
+    await tick()
+    await tick()
+    expect(e.flavor).toBe('lite-single')
+    expect(createEngine(undefined, make).flavor).toBe('lite-single') // a Retry stays single-threaded
+    expect(flavors).toEqual(['lite-single', 'lite', 'lite-single', 'lite-single'])
   })
 })

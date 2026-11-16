@@ -226,10 +226,10 @@ export class UciEngine implements EngineClient {
   }
 }
 
-/** Browser engine in a Web Worker. */
-export function createEngine(): EngineClient {
-  const multi = globalThis.crossOriginIsolated === true
-  const flavor = multi ? 'lite' : 'lite-single'
+export type Flavor = EngineClient['flavor']
+
+/** Browser engine of one flavour in a Web Worker. */
+export function workerEngine(flavor: Flavor): EngineClient {
   const worker = new Worker(`/engine/stockfish-19-${flavor}.js`)
   const transport: Transport = {
     send: (cmd) => worker.postMessage(cmd),
@@ -244,8 +244,75 @@ export function createEngine(): EngineClient {
     },
     terminate: () => worker.terminate(),
   }
-  const threads = multi
-    ? Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 4))
-    : undefined
+  const threads =
+    flavor === 'lite' ? Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 4)) : undefined
   return new UciEngine(transport, flavor, threads)
+}
+
+/**
+ * The multi-threaded engine, falling back once to the single-threaded one: when the `lite`
+ * engine fails to start or crashes, the failed search reruns on `lite-single`, which serves
+ * every later search. A failure of that one surfaces.
+ */
+export class FallbackEngine implements EngineClient {
+  private inner: EngineClient
+  private disposed = false
+  private readonly make: (flavor: Flavor) => EngineClient
+  private readonly onFallback: () => void
+
+  constructor(make: (flavor: Flavor) => EngineClient, onFallback: () => void = () => {}) {
+    this.make = make
+    this.onFallback = onFallback
+    this.inner = make('lite')
+  }
+
+  get flavor(): Flavor {
+    return this.inner.flavor
+  }
+  get defaultDepth(): 16 | 12 {
+    return this.inner.defaultDepth
+  }
+
+  async analyse(
+    fen: string,
+    opts: { depth: number; multipv: number },
+    onUpdate?: (lines: EngineLine[]) => void,
+  ): Promise<EngineLine[]> {
+    const inner = this.inner
+    try {
+      return await inner.analyse(fen, opts, onUpdate)
+    } catch (e) {
+      if (!(e instanceof EngineError) || inner.flavor !== 'lite' || this.disposed) throw e
+      if (this.inner === inner) {
+        inner.dispose()
+        this.inner = this.make('lite-single')
+        this.onFallback()
+      }
+      return this.inner.analyse(fen, opts, onUpdate)
+    }
+  }
+
+  stop(): void {
+    this.inner.stop()
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.inner.dispose()
+  }
+}
+
+/** Set once the multi-threaded engine has failed: the rest of the session runs single-threaded. */
+let singleForSession = false
+
+/**
+ * Browser engine: `lite` when cross-origin isolated (with a fallback to `lite-single`, see
+ * FallbackEngine), else `lite-single`. `forced` picks the flavour outright.
+ */
+export function createEngine(forced?: Flavor, make: (flavor: Flavor) => EngineClient = workerEngine): EngineClient {
+  const flavor = forced ?? (globalThis.crossOriginIsolated === true && !singleForSession ? 'lite' : 'lite-single')
+  if (flavor === 'lite-single' || forced) return make(flavor)
+  return new FallbackEngine(make, () => {
+    singleForSession = true
+  })
 }

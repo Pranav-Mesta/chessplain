@@ -201,11 +201,18 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
           if (token === liveToken && !get().progress) set({ live: lines, liveError: null })
         })
         .then((lines) => {
+          syncFlavor()
           if (token === liveToken && !get().progress && lines.length > 0) set({ live: lines, liveError: null })
         })
         .catch((e: unknown) => {
+          syncFlavor()
           if (token === liveToken) set({ liveError: e instanceof Error ? e.message : String(e) })
         })
+    }
+
+    /** The engine may have fallen back to another build (see FallbackEngine). */
+    const syncFlavor = () => {
+      if (engine && get().engineFlavor !== engine.flavor) set({ engineFlavor: engine.flavor })
     }
 
     const moveTo = (id: NodeId) => {
@@ -354,6 +361,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
           if (loadToken !== myLoad) return // reset or load already took over
           if (analysis !== null && analysis !== ctl) return // a newer run is active
           analysis = null
+          syncFlavor()
           set({ progress: null, analysisError: error, ...(r ? { report: r } : {}) })
           refreshLive()
         }
@@ -369,6 +377,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
               signal: ctl.signal,
               onProgress: (rep, done, total) => {
                 if (analysis !== ctl) return
+                syncFlavor()
                 set({ report: rep, progress: { done, total } })
                 set({ live: reportLines(get().cursor) ?? [] })
               },

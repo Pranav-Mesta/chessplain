@@ -313,6 +313,15 @@ test('a ?line= that leads nowhere is cleared, and a broken one keeps its valid p
   await expect(page).toHaveURL(/\?line=e2e4,e7e5#/)
 })
 
+test('when the multi-threaded engine fails to load, the review completes on the single-threaded one', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.route('**/engine/stockfish-19-lite.js', (route) => route.abort())
+  await open(page)
+  await reportDone(page)
+  await expect(page.locator('.rv')).toHaveAttribute('data-engine', 'lite-single')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('Back mid-analysis leaves the page in one press without console errors', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('chessplain:settings', JSON.stringify({ depth: 16 })))
   const errors: string[] = []
