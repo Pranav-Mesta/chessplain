@@ -121,9 +121,10 @@ export function mainline(tree: GameTree): MoveNode[] {
 export function addMove(tree: GameTree, at: NodeId, uci: string): { tree: GameTree; id: NodeId } {
   const parent = tree.nodes[at]
   if (!parent) throw new Error(`unknown node: ${at}`)
-  const id = childId(at, uci)
-  if (tree.nodes[id]) return { tree, id }
+  // Normalise first so king-to-rook castling (e1h1) maps to the same node as e1g1.
   const played = playUci(parent.fen, uci)
+  const id = childId(at, played.uci)
+  if (tree.nodes[id]) return { tree, id }
   const node: MoveNode = {
     id,
     parent: at,
@@ -170,6 +171,7 @@ function sibling(tree: GameTree, id: NodeId, step: 1 | -1): NodeId {
   const sibs = getNode(tree, node.parent).children
   if (sibs.length < 2) return id
   const i = sibs.indexOf(id)
+  if (i === -1) return id
   return sibs[(i + step + sibs.length) % sibs.length] ?? id
 }
 

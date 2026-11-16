@@ -164,6 +164,37 @@ describe('addMove', () => {
     )
   })
 
+  it('castling given as king-to-rook maps to the same node (all four castles)', () => {
+    const fen = '[FEN "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"]\n\n*'
+    const cases: [string, string, string, string][] = [
+      ['e1g1', 'e1h1', 'O-O', ''],
+      ['e1c1', 'e1a1', 'O-O-O', ''],
+      ['e8g8', 'e8h8', 'O-O', 'a1a2'],
+      ['e8c8', 'e8a8', 'O-O-O', 'a1a2'],
+    ]
+    for (const [std, k2r, san, pre] of cases) {
+      let t = parsePgn(fen)
+      let at = ''
+      if (pre) {
+        const r = addMove(t, at, pre)
+        t = r.tree
+        at = r.id
+      }
+      const a = addMove(t, at, std)
+      expect(a.id).toBe(at + '/' + std)
+      expect(nd(a.tree, a.id).san).toBe(san)
+      const b = addMove(a.tree, at, k2r)
+      expect(b.id).toBe(a.id)
+      expect(b.tree).toBe(a.tree)
+      expect(nd(b.tree, at).children.filter((c) => c.endsWith(std) || c.endsWith(k2r))).toEqual([a.id])
+    }
+    // king-to-rook first, then standard
+    const t = parsePgn(fen)
+    const a = addMove(t, '', 'e1h1')
+    expect(a.id).toBe('/e1g1')
+    expect(addMove(a.tree, '', 'e1g1').id).toBe('/e1g1')
+  })
+
   it('en passant is a capture', () => {
     let t: GameTree = parsePgn('*')
     let id = ''
