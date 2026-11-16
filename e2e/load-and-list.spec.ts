@@ -296,3 +296,15 @@ test('an unknown route says so and links home', async ({ page }) => {
   await page.getByRole('link', { name: 'Review a game' }).click()
   await expect(page).toHaveURL(/\/$/)
 })
+
+test('a page that fails to render shows the app’s error state', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.IntersectionObserver = function () {
+      throw new Error('render failure')
+    } as unknown as typeof IntersectionObserver
+  })
+  await mockApi(page, northfile())
+  await page.goto('/chesscom/northfile')
+  await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+})

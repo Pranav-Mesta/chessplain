@@ -41,6 +41,8 @@ const review = {
 export const router = createBrowserRouter([
   {
     element: <Root />,
+    // The load page, the lists and anything else that fails to render: the app's own error state.
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: <LoadPage /> },
       { path: '/:site/:username', element: <GameListPage /> },
