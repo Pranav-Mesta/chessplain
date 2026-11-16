@@ -1,7 +1,8 @@
 import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
-import { classify, type Grade, type Graded } from '../grade/grade'
+import { explain } from '../coach/explain'
+import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
-import { mainline, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
+import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 
@@ -65,6 +66,15 @@ function accuracyOf(evals: number[], first: Color): { white: number; black: numb
   return { white: gameAccuracy(mirrored, 'black'), black: gameAccuracy(mirrored, 'white') }
 }
 
+/** SAN of `uci` in `fen`, or '' if it can't be played. */
+function sanOf(fen: string, uci: string): string {
+  try {
+    return playUci(fen, uci).san
+  } catch {
+    return ''
+  }
+}
+
 const isTerminal = (fen: string) => positionFromFen(fen)?.isEnd() ?? false
 
 /**
@@ -89,17 +99,19 @@ function build(
     const m = moves[i]
     if (!m) break
     const mover = sideToMove(fens[i] ?? tree.rootFen)
-    const g = classify({
+    const ctx: MoveContext = {
       fenBefore: fens[i] ?? tree.rootFen,
       uci: m.uci,
       mover,
       before: lines[i] ?? [],
       after: lines[i + 1] ?? [],
       prevGrade: prev,
-    })
+    }
+    const g = classify(ctx)
     prev = g.grade
     counts[mover][g.grade]++
-    plies[m.id] = { ...g, id: m.id, explanation: '', lines: lines[i + 1] ?? [] }
+    const explanation = explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci))
+    plies[m.id] = { ...g, id: m.id, explanation, lines: lines[i + 1] ?? [] }
   }
 
   const sofar = evals.slice(0, Math.max(known, 1))
