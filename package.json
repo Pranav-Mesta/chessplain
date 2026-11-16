@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:slow": "cross-env SLOW=1 vitest run",
     "e2e": "playwright test",
+    "build:openings": "node scripts/build-openings.mjs",
     "postinstall": "node scripts/copy-engine.mjs"
   },
   "dependencies": {

@@ -30,3 +30,8 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `npm test` unit tests
 - `npm run test:slow` unit tests including slow engine tests (`SLOW=1`)
 - `npm run e2e` Playwright (needs `npx playwright install chromium`)
+- `npm run build:openings` regenerates `src/core/book/openings.json`
+
+## Attribution
+
+- Opening book data: lichess-org/chess-openings (CC0), pinned at commit `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`.
