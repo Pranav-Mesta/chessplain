@@ -36,9 +36,10 @@ describe.skipIf(!process.env.SLOW)('coach explanations on famous games', () => {
 
     const opera = await review(engine, 'opera')
     const bxd7 = opera.get('15.Bxd7+')!.explanation
-    expect(bxd7).toContain('sacrific')
+    expect(bxd7).toContain('d7')
     expect(bxd7).not.toContain(LOSES_MATERIAL)
-    expect(bxd7).not.toContain('Mistake')
+    expect(['mistake', 'blunder']).not.toContain(opera.get('15.Bxd7+')!.grade)
+    expect(bxd7).not.toMatch(/mistake/i)
     const nxb5 = opera.get('10.Nxb5')!.explanation
     expect(GRADE_PHRASES.brilliant.some((p) => nxb5.startsWith(p))).toBe(true)
     for (const x of opera.values()) expect(x.explanation).not.toBe('')

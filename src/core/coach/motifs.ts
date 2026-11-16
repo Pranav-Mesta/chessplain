@@ -15,11 +15,12 @@ export type Motif =
   | { kind: 'sacrifice'; piece: Role; square: string }
   | { kind: 'defends'; piece: Role; square: string }
   | { kind: 'pin'; pinned: Role; pinnedSq: string; behind: Role; behindSq: string }
+  | { kind: 'captures'; piece: Role; square: string; check: boolean }
   | { kind: 'develops' }
   | { kind: 'losesMaterial'; piece: Role; square: string; by: string /* san */ }
 
 const PRIORITY: Motif['kind'][] = [
-  'checkmate', 'mateIn', 'onlyLegal', 'sacrifice', 'losesMaterial', 'defends', 'pin', 'develops',
+  'checkmate', 'mateIn', 'onlyLegal', 'sacrifice', 'losesMaterial', 'defends', 'pin', 'captures', 'develops',
 ]
 
 const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 }
@@ -98,27 +99,35 @@ function sacrificed(after: Position, to: Square, mover: Color): { piece: Role; s
 }
 
 const SOUND: Graded['grade'][] = ['brilliant', 'great', 'best', 'excellent', 'good']
+/** Material (pawns) a move must give up, net over the horizon, to read as a sacrifice. */
+const GIVE_MIN = 3
 
 /**
- * A sound move whose piece the engine's reply takes, without a recapture, leaving the
- * mover behind on material but not worse off in the eval: the piece is given up as part
- * of an attack (15.Bxd7+ in the Opera Game), even when it captured something first and so
- * isn't a sacrifice in isSacrifice's sense. Equal trades (Bxc6 bxc6) don't count.
+ * A sound move whose piece the engine's reply takes, without a recapture, and which
+ * leaves the mover at least GIVE_MIN below its pre-move material after the move plus
+ * LOSS_PLIES plies of the after-PV: the piece is given up as part of an attack, even
+ * when it captured something first and so isn't a sacrifice in isSacrifice's sense.
+ * Measured against the mover's own balance before the move, so winning the exchange
+ * while already behind is not a sacrifice.
  */
-function givesUp(ctx: MoveContext, graded: Graded, before: Position, move: NormalMove): Motif | null {
+export function givesUp(ctx: MoveContext, graded: Graded): Motif | null {
   if (!SOUND.includes(graded.grade) || graded.winAfter < 50) return null
+  const before = positionFromFen(ctx.fenBefore)
+  if (!before) return null
   const mover = before.turn
-  const role = before.board.getRole(move.from)
-  const captured = before.board.getRole(move.to)
-  if (!role || role === 'king' || (captured && VALUE[captured] === VALUE[role])) return null
   const pos = before.clone()
-  if (!play(pos, ctx.uci)) return null
-  const [reply, next] = ctx.after[0]?.pv ?? []
+  const move = play(pos, ctx.uci)
+  if (!move) return null
+  const role = before.board.getRole(move.from)
+  if (!role || role === 'king') return null
+  const pv = ctx.after[0]?.pv ?? []
+  const [reply, next] = pv
   const r = reply ? play(pos, reply) : null
   if (!r || r.to !== move.to) return null
   const recapture = next ? parseUci(next) : undefined
   if (recapture && 'from' in recapture && recapture.to === move.to) return null
-  if (material(pos, mover) >= 0) return null
+  for (const uci of pv.slice(1, LOSS_PLIES)) if (!play(pos, uci)) break
+  if (material(before, mover) - material(pos, mover) < GIVE_MIN) return null
   return { kind: 'sacrifice', piece: role, square: makeSquare(move.to) }
 }
 
@@ -199,6 +208,14 @@ function pin(after: Position, move: NormalMove, mover: Color): Motif | null {
   return null
 }
 
+/** Role taken by `move`, including en passant. Castling (king onto its own rook) takes nothing. */
+function capturedPiece(before: Position, move: NormalMove): Role | undefined {
+  const target = before.board.get(move.to)
+  if (target) return target.color === before.turn ? undefined : target.role
+  if (before.board.getRole(move.from) === 'pawn' && before.epSquare === move.to) return 'pawn'
+  return undefined
+}
+
 function develops(before: Position, move: NormalMove, mover: Color): Motif | null {
   const role = before.board.getRole(move.from)
   const home = mover === 'white' ? 0 : 7
@@ -230,11 +247,15 @@ export function detectMotifs(ctx: MoveContext, graded: Graded): Motif[] {
     const s = sacrificed(after, move.to, mover)
     if (s) found.push({ kind: 'sacrifice', ...s })
   } else {
-    const g = givesUp(ctx, graded, before, move)
+    const g = givesUp(ctx, graded)
     if (g) found.push(g)
   }
 
-  for (const m of [defends(before, after, move, mover), pin(after, move, mover), develops(before, move, mover)])
+  const victim = capturedPiece(before, move)
+  const captures: Motif | null = victim
+    ? { kind: 'captures', piece: victim, square: makeSquare(move.to), check: after.isCheck() }
+    : null
+  for (const m of [defends(before, after, move, mover), pin(after, move, mover), captures, develops(before, move, mover)])
     if (m) found.push(m)
 
   return found.sort((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind))

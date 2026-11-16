@@ -87,6 +87,8 @@ function build(
   lines: EngineLine[][],
   known: number,
   total: number,
+  /** explanations by ply index, filled once each ply is graded and reused by later snapshots */
+  explanations: string[],
 ): GameReport {
   const moves = mainline(tree)
   const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
@@ -110,7 +112,7 @@ function build(
     const g = classify(ctx)
     prev = g.grade
     counts[mover][g.grade]++
-    const explanation = explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci))
+    const explanation = (explanations[i] ??= explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci)))
     plies[m.id] = { ...g, id: m.id, explanation, lines: lines[i + 1] ?? [] }
   }
 
@@ -167,7 +169,8 @@ export async function analyseGame(
   const onAbort = () => engine.stop()
   opts.signal.addEventListener('abort', onAbort)
   let known = 0
-  const snapshot = () => build(tree, opts, lines, known, total)
+  const explanations: string[] = []
+  const snapshot = () => build(tree, opts, lines, known, total, explanations)
   try {
     while (known < total) {
       if (opts.signal.aborted) break

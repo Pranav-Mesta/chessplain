@@ -58,7 +58,9 @@ function clause(m: Motif, ctx: MoveContext, ply: number, bad: boolean, sacrifice
     case 'checkmate':
       return 'delivering checkmate'
     case 'mateIn': {
-      const line = `mate in ${m.n} — ${numbered(m.line, ply)}`
+      // after a bad grade's dash, a second dash would read badly: parenthesise the line
+      const moves = numbered(m.line, ply)
+      const line = bad ? `mate in ${m.n} (${moves})` : `mate in ${m.n} — ${moves}`
       if (sacrifice?.kind === 'sacrifice') return `sacrificing the ${sacrifice.piece} on ${sacrifice.square} to force ${line}`
       return `forcing ${line}`
     }
@@ -72,6 +74,8 @@ function clause(m: Motif, ctx: MoveContext, ply: number, bad: boolean, sacrifice
       return `defending the ${m.piece} on ${m.square}`
     case 'pin':
       return `tying down the ${m.pinned} on ${m.pinnedSq} to the ${m.behind} on ${m.behindSq}`
+    case 'captures':
+      return `taking the ${m.piece} on ${m.square}${m.check ? ' with check' : ''}`
     case 'develops':
       return `developing the ${movedRole(ctx) ?? 'piece'}`
   }
