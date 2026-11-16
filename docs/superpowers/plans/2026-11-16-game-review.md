@@ -303,6 +303,10 @@ Key moments are mainline plies graded brilliant, great, inaccuracy, mistake, blu
 
 **Files:** Create `DESIGN.md`, `src/ui/tokens.css`, `docs/mockups/*.html`.
 
+- [ ] **Step 0: Reference survey (owner's list).**
+  - **Pattern galleries:** layers.to, 60fps.design, saaspo.com, screenlane.com, mobbin.com, insposite.com, amicro.dev, designeer.xyz, inspora.design. For each of our screens (load, list, review, report, settings, failure states, mobile sheet), collect 2–3 strong references. Note the specific element taken from each (input pattern, list row density, tab/sheet behaviour, motion), with a link, in `docs/design-references.md`. Mobbin needs the owner's sign-in in the browser pane, so ask, and skip it if they decline.
+  - **Component sources:** 21st.dev, magicui.design and uiverse.io are MIT, so code may be adapted with the notice kept. 21st.dev components are per author, so check each one's licence. **reactbits.dev is MIT + Commons Clause, which conflicts with our GPL-3.0 repo, so it's inspiration only: re-implement, never copy.**
+  - Pick restraint over effects: motion and flourish only where they help study (move transitions, grade reveal, eval changes). No decorative backgrounds.
 - [ ] **Step 1:** Run the `impeccable` skill: art direction for Chessplain (a calm, focused study tool, dark and light), then write a DESIGN.md token system: colour, type scale, spacing, radii, motion, grade colours and icons (10 grades, distinct by shape as well as colour), eval bar and graph styling, and board themes (at least 6, all free).
 - [ ] **Step 2:** Make static HTML mockups (desktop and 375px mobile) for Load, Game list, Review (Review, Report and Settings tabs), and the failure states. Publish them as an Artifact for the owner.
 - [ ] **Step 3: STOP.** Get the owner's approval or changes. Record the approved version in DESIGN.md. Commit `docs: art direction, design system, mockups`.
