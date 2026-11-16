@@ -11,3 +11,4 @@ public/engine/
 test-results/
 playwright-report/
 .cache/
+.impeccable/
