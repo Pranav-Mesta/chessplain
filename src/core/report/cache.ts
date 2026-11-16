@@ -26,7 +26,13 @@ export const cache = {
     return (await db()).get('reports', reportKey(gameKey, depth))
   },
   async put(r: GameReport): Promise<void> {
-    await (await db()).put('reports', r, reportKey(r.gameKey, r.depth))
+    const d = await db()
+    const tx = d.transaction('reports', 'readwrite')
+    const key = reportKey(r.gameKey, r.depth)
+    const old = await tx.store.get(key)
+    // Monotonic: never replace a further-along (or complete) report with a stale one.
+    if (!old || (!old.complete && old.analysed <= r.analysed)) await tx.store.put(r, key)
+    await tx.done
   },
   /** User side lines for a game. */
   async getLines(gameKey: string): Promise<GameTree | undefined> {

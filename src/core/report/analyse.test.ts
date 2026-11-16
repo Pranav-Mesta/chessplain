@@ -21,9 +21,14 @@ class FakeEngine implements EngineClient {
   calls: string[] = []
   stops = 0
   failAt = Infinity
+  script?: (callIndex: number, fen: string) => EngineLine[]
+  onCall?: () => void
   analyse(fen: string): Promise<EngineLine[]> {
     if (this.calls.length >= this.failAt) return Promise.reject(new EngineError('boom'))
+    const idx = this.calls.length
     this.calls.push(fen)
+    this.onCall?.()
+    if (this.script) return Promise.resolve(this.script(idx, fen))
     // deterministic, varies by call position so evals are not flat
     const cp = (fen.length * 7) % 120
     return Promise.resolve([line(cp, 'a2a3'), { ...line(cp - 30, 'b2b3'), multipv: 2 }])
@@ -152,5 +157,94 @@ describe('analyseGame', () => {
     await cache.putLines(gameKey, tree)
     expect((await cache.getLines(gameKey))?.rootFen).toBe(tree.rootFen)
     expect(await cache.getLines('nope')).toBeUndefined()
+  })
+
+  it('does not swap accuracy for a black-to-move start FEN', async () => {
+    const t = parsePgn(
+      '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1... e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *',
+    )
+    const e = new FakeEngine()
+    // white-POV 0cp at the start, then +600 for white everywhere: only black's first move loses
+    e.script = (i) => {
+      const whiteMoves = i % 2 === 1
+      const cp = i === 0 ? 0 : whiteMoves ? 600 : -600
+      return [line(cp, 'a2a3'), { ...line(cp - 30, 'b2b3'), multipv: 2 }]
+    }
+    const r = await analyseGame(t, e, {
+      depth: 10,
+      gameKey: key(),
+      signal: new AbortController().signal,
+      onProgress: noop,
+    })
+    expect(r.complete).toBe(true)
+    expect(r.accuracy.white).toBeGreaterThan(r.accuracy.black)
+  })
+
+  it('resumes the root when aborted before the first position finished', async () => {
+    const gameKey = key()
+    const ac = new AbortController()
+    const e1 = new FakeEngine()
+    e1.onCall = () => ac.abort()
+    const partial = await analyseGame(tree, e1, { depth: 10, gameKey, signal: ac.signal, onProgress: noop })
+    expect(partial.complete).toBe(false)
+    expect((await cache.get(gameKey, 10))?.analysed).toBe(0)
+    const e2 = new FakeEngine()
+    await analyseGame(tree, e2, {
+      depth: 10,
+      gameKey,
+      signal: new AbortController().signal,
+      onProgress: noop,
+    })
+    expect(e2.calls[0]).toBe(tree.rootFen)
+    expect(e2.calls).toHaveLength(plies)
+  })
+
+  it('an abort during replay keeps the longer cache', async () => {
+    const gameKey = key()
+    const ac1 = new AbortController()
+    await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: ac1.signal,
+      onProgress: (_r, done) => {
+        if (done === 20) ac1.abort()
+      },
+    })
+    expect((await cache.get(gameKey, 10))?.analysed).toBe(20)
+    const ac2 = new AbortController()
+    await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: ac2.signal,
+      onProgress: (_r, done) => {
+        if (done === 5) ac2.abort()
+      },
+    })
+    expect((await cache.get(gameKey, 10))?.analysed).toBe(20)
+  })
+
+  it('a stale put does not overwrite a further-along report', async () => {
+    const gameKey = key()
+    const reports: GameReport[] = []
+    const ac = new AbortController()
+    await analyseGame(tree, new FakeEngine(), {
+      depth: 10,
+      gameKey,
+      signal: ac.signal,
+      onProgress: (r, done) => {
+        if (done === 10 || done === 20) reports.push(r)
+        if (done === 20) ac.abort()
+      },
+    })
+    await cache.put(reports[0] as GameReport)
+    expect((await cache.get(gameKey, 10))?.analysed).toBe(20)
+  })
+
+  it('treats an empty result for a live position as an engine failure', async () => {
+    const e = new FakeEngine()
+    e.script = () => []
+    await expect(
+      analyseGame(tree, e, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop }),
+    ).rejects.toBeInstanceOf(EngineError)
   })
 })

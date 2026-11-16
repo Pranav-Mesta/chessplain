@@ -1,4 +1,4 @@
-import type { EngineClient, EngineLine } from '../engine/engine'
+import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
 import { classify, type Grade, type Graded } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
 import { mainline, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
@@ -21,6 +21,8 @@ export interface GameReport {
   counts: Record<Color, Record<Grade, number>>
   /** white win% per position (plies + 1), for graph and bar; unanalysed positions read 50 */
   evals: number[]
+  /** number of leading positions analysed (resume restores only these) */
+  analysed: number
   complete: boolean
 }
 
@@ -51,6 +53,13 @@ function whiteWin(fen: string, lines: EngineLine[]): number {
   const pos = positionFromFen(fen)
   if (pos?.isCheckmate()) return stm === 'white' ? 0 : 100
   return 50
+}
+
+/** gameAccuracy treats even indices as white's moves; mirror the evals when black moves first. */
+function accuracyOf(evals: number[], first: Color): { white: number; black: number } {
+  if (first === 'white') return { white: gameAccuracy(evals, 'white'), black: gameAccuracy(evals, 'black') }
+  const mirrored = evals.map((w) => 100 - w)
+  return { white: gameAccuracy(mirrored, 'black'), black: gameAccuracy(mirrored, 'white') }
 }
 
 const isTerminal = (fen: string) => positionFromFen(fen)?.isEnd() ?? false
@@ -96,9 +105,10 @@ function build(
     depth: opts.depth,
     rootLines: lines[0] ?? [],
     plies,
-    accuracy: { white: gameAccuracy(sofar, 'white'), black: gameAccuracy(sofar, 'black') },
+    accuracy: accuracyOf(sofar, sideToMove(tree.rootFen)),
     counts,
     evals,
+    analysed: known,
     complete: known === total,
   }
 }
@@ -115,9 +125,11 @@ export async function analyseGame(
   // Resume: reuse the lines of every contiguous position already cached.
   const lines: EngineLine[][] = []
   const cached = await cache.get(opts.gameKey, opts.depth)
-  if (cached) {
+  const stored = cached?.analysed ?? 0
+  if (cached && stored >= 1) {
     lines[0] = cached.rootLines
     for (const [i, m] of moves.entries()) {
+      if (i + 2 > stored) break
       const p = cached.plies[m.id]
       if (!p) break
       lines[i + 1] = p.lines
@@ -137,12 +149,13 @@ export async function analyseGame(
         else {
           const result = await engine.analyse(fen, { depth: opts.depth, multipv: 2 })
           if (opts.signal.aborted) break // a stopped search is not a finished one
+          if (result.length === 0) throw new EngineError('engine returned no lines')
           lines[known] = result
         }
       }
       known++
       const r = snapshot()
-      if (known % SAVE_EVERY === 0 && known < total) await cache.put(r)
+      if (known > stored && known % SAVE_EVERY === 0 && known < total) await cache.put(r)
       opts.onProgress(r, known, total)
     }
   } catch (err) {
