@@ -18,7 +18,7 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 
 - Core is pure and tested; UI is thin.
 - Only `src/state/review.ts` owns the cursor.
-- Engine: use `stockfish-19-lite.js` when `crossOriginIsolated`, else `stockfish-19-lite-single.js`. Default depth is 16 multi-threaded and 12 single-threaded.
+- Engine: use `stockfish-19-lite.js` when `crossOriginIsolated`, else `stockfish-19-lite-single.js`; when the multi-threaded build fails to start or crashes, `FallbackEngine` reruns on the single-threaded one for the rest of the session. Default depth is 16 multi-threaded and 12 single-threaded.
 - Hosting is static (Cloudflare Pages) with COOP/COEP headers (`public/_headers`, mirrored in the Vite dev/preview servers). Under `require-corp`, load no cross-origin fonts, images or scripts. Fonts are self-hosted.
 - The depth setting never goes below 10 (`MIN_DEPTH` in `src/core/report/analyse.ts`); the review root carries `data-engine` with the engine flavour.
 - Vite splits chessground and the opening book into their own chunks; the load route must not import them. The book chunk (about 730 kB) is the one allowed above 500 kB.
@@ -31,7 +31,7 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `npm run build` typecheck and build (no `_redirects`; chunk limit set in `vite.config.ts`)
 - `npm test` unit tests
 - `npm run test:slow` unit tests including slow engine tests (`SLOW=1`)
-- `npm run e2e` Playwright (needs `npx playwright install chromium`)
+- `npm run e2e` Playwright (needs `npx playwright install chromium`); builds and serves a fresh preview each run, `E2E_REUSE_SERVER=1` reuses a running one
 - `npm run build:openings` regenerates `src/core/book/openings.json`
 - `npm run build:rating` regenerates `src/core/report/rating-table.json` (streams about 60 MB of Lichess data, roughly 20 minutes; the server throttles each connection; caches samples in git-ignored `.cache/`, `npm run build:rating -- --refit` refits from the cache)
 
