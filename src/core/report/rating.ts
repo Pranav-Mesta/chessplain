@@ -3,7 +3,10 @@ import { timeClassFromHeaders, type TimeClass } from './timeclass'
 
 export { timeClassFromHeaders, type TimeClass }
 
-/** Accuracy to rating curve per time class: [accuracy, rating] points, accuracy ascending. */
+/**
+ * Per time class, the fitted median accuracy at each rating bin centre:
+ * [rating, accuracy] points, rating ascending, accuracy non-decreasing.
+ */
 export interface RatingTable {
   tables: Record<TimeClass, [number, number][]>
 }
@@ -12,19 +15,26 @@ const MIN_MOVES = 10
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-/** Linear interpolation on a curve, clamped to its end points. */
-function interpolate(curve: [number, number][], x: number): number | null {
+/**
+ * Inverts a [rating, accuracy] curve: the rating whose fitted accuracy equals x.
+ * Interpolates linearly, takes the midpoint of a flat span, and clamps to the
+ * lowest and highest rating bin centres.
+ */
+function invert(curve: [number, number][], x: number): number | null {
   const first = curve[0]
   const last = curve[curve.length - 1]
   if (!first || !last) return null
-  if (x <= first[0]) return first[1]
-  if (x >= last[0]) return last[1]
-  for (let i = 1; i < curve.length; i++) {
-    const a = curve[i - 1] as [number, number]
-    const b = curve[i] as [number, number]
-    if (x <= b[0]) return a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])
+  if (x <= first[1]) return first[0]
+  if (x >= last[1]) return last[0]
+  const lo = curve.findIndex(([, acc]) => acc >= x)
+  const at = curve[lo] as [number, number]
+  if (at[1] === x) {
+    let hi = lo
+    while (hi + 1 < curve.length && (curve[hi + 1] as [number, number])[1] === x) hi++
+    return (at[0] + (curve[hi] as [number, number])[0]) / 2
   }
-  return last[1]
+  const prev = curve[lo - 1] as [number, number] // lo >= 1 because x > first accuracy
+  return prev[0] + ((x - prev[1]) / (at[1] - prev[1])) * (at[0] - prev[0])
 }
 
 /** Rating for an accuracy under a given table; null when too short a game or an empty curve. */
@@ -35,7 +45,7 @@ export function estimateRatingWith(
   movesBySide: number,
 ): number | null {
   if (movesBySide < MIN_MOVES) return null
-  const r = interpolate(table[timeClass], clamp(accuracy, 0, 100))
+  const r = invert(table[timeClass], clamp(accuracy, 0, 100))
   return r === null ? null : Math.round(r / 50) * 50
 }
 

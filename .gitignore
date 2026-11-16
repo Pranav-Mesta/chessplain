@@ -10,3 +10,4 @@ dist
 public/engine/
 test-results/
 playwright-report/
+.cache/

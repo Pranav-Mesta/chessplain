@@ -1,32 +1,38 @@
-// Calibrates accuracy -> rating curves from the Lichess open database (CC0).
+// Calibrates rating -> accuracy curves from the Lichess open database (CC0).
 // Streams a monthly .pgn.zst over HTTP, decodes it on the fly with fzstd and
 // aborts the request once enough eval-annotated games are collected.
 // The server throttles each connection to tens of KB/s, so several months are
 // streamed in parallel, each contributing an equal share of the target.
-// Usage: node scripts/calibrate-rating.mjs [targetGames] [YYYY-MM ...]
-import { writeFileSync } from 'node:fs'
+// Per-player samples are cached in .cache/rating-samples.json (git-ignored);
+// --refit rebuilds the table from that cache without downloading.
+// Usage: node scripts/calibrate-rating.mjs [--refit] [targetGames] [YYYY-MM ...]
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { Decompress } from 'fzstd'
 import { gameAccuracy, winPercent } from '../src/core/math/winchance.ts'
 import { timeClassFromHeaders } from '../src/core/report/timeclass.ts'
 
-const target = Number(process.argv[2] ?? 40000)
-const months = process.argv.length > 3
-  ? process.argv.slice(3)
+const args = process.argv.slice(2).filter((a) => a !== '--refit')
+const refit = process.argv.includes('--refit')
+const target = Number(args[0] ?? 40000)
+let months = args.length > 1
+  ? args.slice(1)
   : ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05', '2026-04', '2026-03']
 const urlOf = (month) => `https://database.lichess.org/standard/lichess_db_standard_rated_${month}.pgn.zst`
 const out = new URL('../src/core/report/rating-table.json', import.meta.url)
 
-const BIN = 2 // accuracy points per bin
+const cacheUrl = new URL('../.cache/rating-samples.json', import.meta.url)
+
+const BIN = 100 // rating points per bin
 const MIN_SAMPLES = 50
 // a class with fewer than MIN_BINS usable bins falls back to wider bins and a lower floor
 const MIN_BINS = 6
-const SPARSE_BIN = 4
+const SPARSE_BIN = 200
 const SPARSE_MIN_SAMPLES = 15
 // Lichess omits the eval of the starting position; cp 15 is about 51% for white.
 const ROOT_CP = 15
 
-const samples = { bullet: [], blitz: [], rapid: [], classical: [] } // [accuracy, rating]
-let qualifying = 0
+let samples = { bullet: [], blitz: [], rapid: [], classical: [] } // [accuracy, rating]
+let qualifying = 0 // games, set from the cache when refitting
 let scanned = 0
 let totalBytes = 0
 const started = Date.now()
@@ -106,19 +112,23 @@ function median(xs) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
+/**
+ * Rating bins of `bin` points; per bin the median accuracy. Result is
+ * [binCentreRating, accuracy][] with accuracy forced non-decreasing (weighted PAV).
+ */
 function buildCurve(pairs, bin, minSamples) {
   const bins = new Map()
   for (const [acc, rating] of pairs) {
-    const k = Math.min(Math.floor(acc / bin), 100 / bin - 1) // 100 falls in the top bin
+    const k = Math.floor(rating / bin)
     if (!bins.has(k)) bins.set(k, [])
-    bins.get(k).push(rating)
+    bins.get(k).push(acc)
   }
   const kept = [...bins.entries()]
-    .filter(([, r]) => r.length >= minSamples)
-    .sort((a, b) => a[0] - b[0])
-    .map(([k, r]) => ({ acc: k * bin + bin / 2, v: median(r), w: r.length }))
+    .filter(([, a]) => a.length >= minSamples)
+    .sort((x, y) => x[0] - y[0])
+    .map(([k, a]) => ({ rating: k * bin + bin / 2, v: median(a), w: a.length }))
   const fitted = isotonic(kept)
-  return kept.map((p, i) => [p.acc, Math.round(fitted[i])])
+  return kept.map((p, i) => [p.rating, Math.round(fitted[i] * 100) / 100])
 }
 
 async function streamMonth(month, quota) {
@@ -180,7 +190,7 @@ async function streamMonth(month, quota) {
   console.log(`${month} finished: ${mine} games`)
 }
 
-async function main() {
+async function download() {
   console.log(`months ${months.join(' ')}`)
   console.log(`target ${target} qualifying games`)
   const quota = Math.ceil(target / months.length)
@@ -191,10 +201,13 @@ async function main() {
   await Promise.all(months.map((m) => streamMonth(m, quota)))
   clearInterval(timer)
   console.log(`stopped: scanned ${scanned}, qualifying ${qualifying}, ${(totalBytes / 1e6).toFixed(0)} MB read`)
+  mkdirSync(new URL('../.cache/', import.meta.url), { recursive: true })
+  writeFileSync(cacheUrl, JSON.stringify({ months, games: qualifying, samples }))
+}
 
+function fit() {
   const tables = {}
   const sparse = []
-  if (process.env.RAW_OUT) writeFileSync(process.env.RAW_OUT, JSON.stringify(samples))
   for (const [tc, pairs] of Object.entries(samples)) {
     tables[tc] = buildCurve(pairs, BIN, MIN_SAMPLES)
     if (tables[tc].length < MIN_BINS) {
@@ -210,12 +223,26 @@ async function main() {
     months,
     games: qualifying,
     method:
-      'per player: gameAccuracy vs game Elo, 2-point accuracy bins, median Elo per bin, bins under 50 samples dropped (classical: 4-point bins, 15 samples, see sparseClasses), weighted isotonic regression (pool adjacent violators) for a non-decreasing curve',
+      'per player: game Elo in 100-point bins (bin centre), median gameAccuracy per bin, bins under 50 samples dropped (sparseClasses: 200-point bins, 15 samples), weighted isotonic regression (pool adjacent violators) for a non-decreasing accuracy-vs-rating curve; tables are [rating, accuracy][] and runtime inverts them',
     sparseClasses: sparse,
     tables,
   }
   writeFileSync(out, JSON.stringify(json) + '\n')
   console.log(`wrote ${out.pathname}`)
+}
+
+async function main() {
+  if (refit) {
+    if (!existsSync(cacheUrl)) throw new Error('no cache: run without --refit first')
+    const c = JSON.parse(readFileSync(cacheUrl, 'utf8'))
+    samples = c.samples
+    months = c.months
+    qualifying = c.games
+    console.log(`refit from cache: ${qualifying} games, months ${months.join(' ')}`)
+  } else {
+    await download()
+  }
+  fit()
 }
 
 main().then(

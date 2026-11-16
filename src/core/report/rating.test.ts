@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest'
 import table from './rating-table.json'
 import { estimateRating, estimateRatingWith, timeClassFromHeaders, type RatingTable } from './rating'
 
-const small: RatingTable['tables'] = {
-  bullet: [[50, 800], [90, 2000]],
-  blitz: [[50, 800], [60, 1000], [90, 2000]],
-  rapid: [[50, 800], [90, 2000]],
-  classical: [[50, 800], [90, 2000]],
-}
+const curve: [number, number][] = [[1000, 60], [1500, 70], [1600, 70], [2000, 90]]
+const small: RatingTable['tables'] = { bullet: curve, blitz: curve, rapid: curve, classical: curve }
 
 describe('timeClassFromHeaders', () => {
   it('classifies by base + 40*inc', () => {
@@ -25,15 +21,21 @@ describe('timeClassFromHeaders', () => {
 })
 
 describe('estimateRatingWith', () => {
-  it('interpolates between bins and rounds to 50', () => {
-    expect(estimateRatingWith(small, 70, 'blitz', 30)).toBe(1350) // 1000 + (10/30)*1000 = 1333
+  it('inverts the curve by linear interpolation', () => {
+    expect(estimateRatingWith(small, 65, 'blitz', 30)).toBe(1250)
+    expect(estimateRatingWith(small, 80, 'blitz', 30)).toBe(1800)
   })
-  it('rounds to nearest 50', () => {
-    expect(estimateRatingWith(small, 70, 'rapid', 30)).toBe(1400)
-    expect(estimateRatingWith(small, 51, 'rapid', 30)).toBe(850) // 830 -> 850
+  it('takes the midpoint of a flat segment', () => {
+    expect(estimateRatingWith(small, 70, 'blitz', 30)).toBe(1550)
   })
-  it('clamps at both ends', () => {
-    expect(estimateRatingWith(small, 10, 'bullet', 30)).toBe(800)
+  it('rounds to the nearest 50', () => {
+    expect(estimateRatingWith(small, 62.2, 'rapid', 30)).toBe(1100) // 1110
+    expect(estimateRatingWith(small, 61, 'rapid', 30)).toBe(1050)
+  })
+  it('clamps to the end rating bins', () => {
+    expect(estimateRatingWith(small, 10, 'bullet', 30)).toBe(1000)
+    expect(estimateRatingWith(small, 60, 'bullet', 30)).toBe(1000)
+    expect(estimateRatingWith(small, 90, 'bullet', 30)).toBe(2000)
     expect(estimateRatingWith(small, 100, 'bullet', 30)).toBe(2000)
   })
   it('returns null under 10 moves per side', () => {
@@ -43,20 +45,22 @@ describe('estimateRatingWith', () => {
 })
 
 describe('real table', () => {
-  it('blitz 95 beats blitz 70', () => {
-    const hi = estimateRating(95, 'blitz', 30)
-    const lo = estimateRating(70, 'blitz', 30)
-    expect(hi).not.toBeNull()
-    expect(lo).not.toBeNull()
-    expect(hi as number).toBeGreaterThan(lo as number)
+  it('blitz accuracy spans the rating range', () => {
+    expect(estimateRating(95, 'blitz', 30) as number).toBeGreaterThanOrEqual(2000)
+    expect(estimateRating(60, 'blitz', 30) as number).toBeLessThanOrEqual(1300)
   })
-  it('every curve is monotone with ascending accuracy', () => {
+  it('every curve has rating ascending and accuracy non-decreasing', () => {
     for (const curve of Object.values(table.tables)) {
       expect(curve.length).toBeGreaterThan(2)
       for (let i = 1; i < curve.length; i++) {
         expect(curve[i]![0]).toBeGreaterThan(curve[i - 1]![0]!)
         expect(curve[i]![1]).toBeGreaterThanOrEqual(curve[i - 1]![1]!)
       }
+    }
+  })
+  it('estimates rise with accuracy in every class', () => {
+    for (const tc of ['bullet', 'blitz', 'rapid', 'classical'] as const) {
+      expect(estimateRating(90, tc, 30) as number).toBeGreaterThan(estimateRating(70, tc, 30) as number)
     }
   })
   it('records its source', () => {
