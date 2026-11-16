@@ -1,0 +1,280 @@
+/* Game list. Shapes from docs/mockups (list.html, error-rate.html). */
+.lp {
+  width: min(1040px, 100% - 2 * var(--space-6));
+  margin: 0 auto;
+  padding: var(--space-7) 0 var(--space-9);
+}
+.lp-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.lp-head h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.site {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+  text-decoration: none;
+  transition: color var(--dur-instant);
+}
+.site:hover {
+  color: var(--text);
+}
+
+.filters {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.filter-segs {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+.filters .count {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.th,
+.tr {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1.25fr) 72px minmax(0, 1.6fr) 64px 64px 72px 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+}
+.th {
+  height: 36px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.th span:nth-child(n + 5),
+.tr > span:nth-child(n + 5) {
+  text-align: right;
+}
+.month {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 2;
+  height: 40px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.tr {
+  height: var(--row-h);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-instant),
+    box-shadow var(--dur-instant);
+}
+a.tr:hover {
+  position: relative;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  border-radius: var(--radius-sm);
+  border-bottom-color: transparent;
+}
+a.tr:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.tr.off {
+  color: var(--text-3);
+  cursor: default;
+}
+.tr.off .res,
+.tr.off .opp,
+.tr.off .me,
+.tr.off .dt,
+.tr.off .num {
+  opacity: 0.55;
+}
+.res {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  line-height: 1;
+}
+.res.w {
+  color: var(--accent);
+}
+.res.l {
+  color: var(--danger);
+}
+.res.d {
+  color: var(--text-2);
+}
+.opp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: var(--weight-semibold);
+  min-width: 0;
+}
+.opp .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opp .r {
+  color: var(--text-3);
+  font-weight: var(--weight-medium);
+}
+.tr .open {
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr .me,
+.tr .dt {
+  color: var(--text-2);
+}
+.tr .num {
+  color: var(--text);
+}
+.tr .go {
+  color: var(--text-3);
+  display: flex;
+  justify-content: flex-end;
+}
+a.tr:hover .go {
+  color: var(--accent);
+}
+.sentinel {
+  height: 1px;
+}
+
+/* Tablet: drop the colour square spacing a little, keep the grid. */
+@media (max-width: 1023px) {
+  .th,
+  .tr {
+    grid-template-columns: 36px minmax(0, 1.3fr) 56px minmax(0, 1.4fr) 56px 52px 64px 20px;
+    gap: 10px;
+  }
+}
+
+/* Filters scroll sideways when they don't fit. */
+@media (max-width: 1100px) {
+  .filters {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .filter-segs {
+    flex: 1 1 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filter-segs::-webkit-scrollbar {
+    display: none;
+  }
+  .filters .count {
+    margin-left: 0;
+  }
+}
+
+/* Mobile: two-line rows. */
+@media (max-width: 767px) {
+  .lp {
+    width: 100%;
+    padding: 20px 0 var(--space-8);
+  }
+  /* the top bar carries the name on phones */
+  .lp-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .lp {
+    padding-top: 0;
+  }
+  .filters {
+    margin-top: 0;
+    padding-top: 16px;
+    padding: 0 0 12px;
+    gap: 8px;
+  }
+  .filter-segs {
+    gap: 8px;
+    padding: 0 16px;
+  }
+  .filters .count {
+    display: none;
+  }
+  .month {
+    height: 36px;
+    padding: 0 16px;
+    font-size: var(--text-sm);
+  }
+  .tr {
+    height: auto;
+    min-height: var(--row-h-mobile);
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 2px 10px;
+    padding: 12px 16px;
+  }
+  a.tr:hover {
+    border-radius: 0;
+    box-shadow: none;
+    border-bottom-color: var(--line);
+  }
+  .tr .res {
+    grid-row: span 2;
+  }
+  .tr > span.dt {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    text-align: right;
+  }
+  .tr .opp {
+    gap: 6px;
+  }
+  .tr .opp .r {
+    font-weight: var(--weight-medium);
+  }
+  .tr > span.sub {
+    text-align: left;
+    grid-column: 2 / 4;
+    color: var(--text-2);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

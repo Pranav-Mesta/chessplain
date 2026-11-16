@@ -1,0 +1,197 @@
+import { expect, test, type Page } from '@playwright/test'
+import lz from 'lz-string'
+import { CC_API, ccArchives, fixture, mockApi, northfile } from './api.ts'
+
+const rows = (page: Page) => page.locator('[data-row]')
+const field = (page: Page) => page.getByRole('textbox', { name: 'Username, game link or PGN' })
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('e2e-init')) {
+      localStorage.clear()
+      sessionStorage.setItem('e2e-init', '1')
+    }
+  })
+})
+
+test('a username with Lichess selected opens /lichess/<name> and lists the games', async ({ page }) => {
+  await mockApi(page, {
+    'https://lichess.org/api/games/user/penguingim1?': { body: fixture('api/lichess-games.ndjson') },
+  })
+  await page.goto('/')
+  await field(page).fill('penguingim1')
+  await page.getByRole('button', { name: 'Lichess' }).click()
+  await page.getByRole('button', { name: 'Find games' }).click()
+  await expect(page).toHaveURL(/\/lichess\/penguingim1$/)
+  await expect(rows(page)).toHaveCount(3)
+  await expect(page.getByRole('heading', { level: 1, name: 'penguingim1' })).toBeVisible()
+  await expect(rows(page).first()).toContainText('Heisenberg01')
+})
+
+test('pasting the Opera PGN opens /review/pgn# with the game in the hash', async ({ page }) => {
+  const opera = fixture('pgn/opera.pgn')
+  await page.goto('/')
+  await field(page).focus()
+  await page.evaluate((text) => {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', text)
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  }, opera)
+  await expect(field(page)).toHaveValue(opera)
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page).toHaveURL(/\/review\/pgn#.+/)
+  const hash = new URL(page.url()).hash.slice(1)
+  expect(lz.decompressFromEncodedURIComponent(hash)).toContain('17. Rd8#')
+})
+
+test('a bad PGN highlights the move and offers the legal part', async ({ page }) => {
+  const bad = fixture('pgn/opera.pgn').replace('12. O-O-O', '12. Nxe9')
+  await page.goto('/')
+  await field(page).fill(bad)
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page.getByText('Move 12 can’t be read: e9 isn’t a square.')).toBeVisible()
+  await expect(page.locator('mark')).toHaveText('Nxe9')
+  await page.getByRole('button', { name: 'Review moves 1–11' }).click()
+  await expect(page).toHaveURL(/\/review\/pgn#.+/)
+  const pgn = lz.decompressFromEncodedURIComponent(new URL(page.url()).hash.slice(1))
+  expect(pgn).toContain('11. Bxb5+ Nbd7')
+  expect(pgn).not.toContain('Nxe9')
+})
+
+test('a Lichess game link opens /review/lichess/<id>', async ({ page }) => {
+  await page.goto('/')
+  await field(page).fill('https://lichess.org/rF6gn01H')
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page).toHaveURL(/\/review\/lichess\/rF6gn01H$/)
+})
+
+test('a Chess.com game link asks whose game it is, then opens the review', async ({ page }) => {
+  await page.goto('/')
+  await field(page).fill('https://www.chess.com/game/live/184737879616')
+  await page.getByRole('textbox', { name: 'Chess.com username' }).fill('Hikaru')
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page).toHaveURL(/\/review\/chesscom\/hikaru\/184737879616$/)
+})
+
+test('an unknown user shows not found with a way forward', async ({ page }) => {
+  await mockApi(page, {})
+  await page.goto('/')
+  await field(page).fill('nobody_here')
+  await page.getByRole('button', { name: 'Find games' }).click()
+  await expect(page.getByText('No Chess.com player called nobody_here.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Search Lichess' })).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
+  // the field stays editable: fixing the name clears the error
+  await field(page).fill('nobody_her')
+  await expect(page.getByText('No Chess.com player called nobody_here.')).toHaveCount(0)
+
+  // a direct visit gets the state block with an edit action
+  await page.goto('/chesscom/nobody_here')
+  await expect(page.getByRole('heading', { name: 'No Chess.com player called nobody_here' })).toBeVisible()
+  await page.getByRole('link', { name: 'Edit username' }).click()
+  await expect(page).toHaveURL(/\/\?/)
+  await expect(field(page)).toHaveValue('nobody_here')
+})
+
+test('a 429 shows a countdown, then retries on its own', async ({ page }) => {
+  let n = 0
+  await mockApi(page, {
+    [`${CC_API}/busy/games/archives`]: () =>
+      n++ === 0 ? { status: 429, headers: { 'Retry-After': '2' } } : { body: ccArchives('busy', ['2026/10']) },
+    [`${CC_API}/busy/games/2026/10`]: { body: fixture('api/chesscom-2026-10.json') },
+  })
+  await page.goto('/chesscom/busy')
+  await expect(page.getByRole('heading', { name: 'Chess.com is limiting requests' })).toBeVisible()
+  await expect(page.getByText(/Trying again in 0:0[12]\./)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry now' })).toBeVisible()
+  await expect(rows(page)).toHaveCount(3, { timeout: 6000 })
+})
+
+test('recent players appear as chips after a visit', async ({ page }) => {
+  await mockApi(page, northfile())
+  await page.goto('/chesscom/northfile')
+  await expect(rows(page).first()).toBeVisible()
+  await page.getByRole('link', { name: 'Chessplain' }).click()
+  const chip = page.getByRole('link', { name: /northfile.*Chess\.com/ })
+  await expect(chip).toBeVisible()
+  await chip.click()
+  await expect(page).toHaveURL(/\/chesscom\/northfile$/)
+})
+
+test('filters narrow the rows and live in the URL', async ({ page }) => {
+  await mockApi(page, northfile())
+  await page.goto('/chesscom/northfile')
+  await expect(rows(page)).toHaveCount(40)
+  await page.getByRole('group', { name: 'Time control' }).getByRole('button', { name: 'Bullet' }).click()
+  await expect(page).toHaveURL(/tc=bullet/)
+  const bullet = await rows(page).count()
+  expect(bullet).toBeGreaterThan(0)
+  expect(bullet).toBeLessThan(40)
+  for (const t of await rows(page).locator('[data-tc]').allTextContents()) expect(t).toBe('1+0')
+  await page.getByRole('group', { name: 'Result' }).getByRole('button', { name: /^(Lost|Loss)/ }).click()
+  await expect(page).toHaveURL(/r=loss/)
+  const lost = await rows(page).count()
+  expect(lost).toBeLessThan(bullet)
+  for (const r of await rows(page).locator('[data-result]').all()) await expect(r).toHaveAttribute('data-result', 'loss')
+})
+
+test('scrolling to the bottom loads the next month', async ({ page }) => {
+  await mockApi(page, northfile())
+  await page.goto('/chesscom/northfile')
+  await expect(rows(page)).toHaveCount(40)
+  await expect(page.getByRole('heading', { name: 'October 2026' })).toHaveCount(0)
+  await page.mouse.wheel(0, 20000)
+  await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible()
+  await expect(rows(page)).toHaveCount(70)
+})
+
+test('Chess960 rows are unsupported and games without moves are disabled', async ({ page }) => {
+  await mockApi(page, northfile())
+  await page.goto('/chesscom/northfile')
+  const c960 = rows(page).filter({ hasText: 'Chess960' })
+  await expect(c960).toHaveCount(1)
+  await expect(c960).toHaveAttribute('aria-disabled', 'true')
+  await expect(c960).toContainText('Not supported')
+  await expect(c960.locator('a')).toHaveCount(0)
+  expect(await c960.evaluate((el) => el.tagName)).not.toBe('A')
+  const empty = rows(page).filter({ hasText: 'No moves' })
+  await expect(empty).toHaveCount(1)
+  await expect(empty).toHaveAttribute('aria-disabled', 'true')
+  await c960.click({ force: true })
+  await expect(page).toHaveURL(/\/chesscom\/northfile$/)
+})
+
+test('Back from a game restores the list, its filters and the scroll position', async ({ page }) => {
+  const calls = await mockApi(page, northfile())
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/chesscom/northfile')
+  await page.getByRole('group', { name: 'Time control' }).getByRole('button', { name: 'Blitz' }).click()
+  await expect(page).toHaveURL(/tc=blitz/)
+  await expect(rows(page).first()).toBeVisible()
+  // load every month first so the list's length is settled before measuring
+  // (an instant jump: a wheel scroll keeps animating and would fight the scrollTo below)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await page.waitForFunction(() => Math.abs(window.scrollY - 600) < 2)
+  const before = await page.evaluate(() => window.scrollY)
+  const fetched = calls.length
+  const target = rows(page).nth(8)
+  const href = await target.getAttribute('href')
+  await target.click()
+  await expect(page).toHaveURL(new RegExp(`${href}$`))
+  await page.goBack()
+  await expect(page).toHaveURL(/\/chesscom\/northfile\?tc=blitz$/)
+  await expect(page.getByRole('group', { name: 'Time control' }).getByRole('button', { name: 'Blitz' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows(page).first()).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 4)
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(4)
+  expect(calls.length).toBe(fetched)
+})
+
+test('an unknown route says so and links home', async ({ page }) => {
+  await page.goto('/no/such/page/here')
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await page.getByRole('link', { name: 'Review a game' }).click()
+  await expect(page).toHaveURL(/\/$/)
+})

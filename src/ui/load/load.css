@@ -1,0 +1,169 @@
+/* Load page. Shapes from docs/mockups (load.html, error-user.html, error-pgn.html). */
+.load {
+  width: min(640px, 100% - 2 * var(--space-6));
+  margin: 0 auto;
+  padding: clamp(40px, 15vh, 150px) 0 var(--space-9);
+}
+.load h1 {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 60px;
+  padding: 0 8px 0 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-1);
+  transition:
+    border-color var(--dur-instant),
+    box-shadow var(--dur-instant);
+}
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+.field.err {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger) 18%, transparent);
+}
+.field > .ic {
+  color: var(--text-3);
+}
+.field .q {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  line-height: 26px;
+  caret-color: var(--accent);
+}
+.field .q::placeholder {
+  color: var(--text-3);
+  font-weight: var(--weight-regular);
+  opacity: 1;
+}
+.field-sm {
+  margin-top: 10px;
+  height: 52px;
+  padding-left: 18px;
+}
+.field-sm .q {
+  font-size: var(--text-lg);
+}
+
+/* PGN box: the same field, grown. */
+.field.pgn {
+  height: auto;
+  align-items: stretch;
+  padding: 16px 18px;
+}
+.field.pgn .q,
+.pgnview {
+  height: auto;
+  min-height: 186px;
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  field-sizing: content;
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pgnview {
+  flex: 1;
+  color: var(--text-2);
+  cursor: text;
+}
+.pgnview .tag {
+  color: var(--text-3);
+}
+.pgnview mark {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: var(--weight-bold);
+  border-radius: 3px;
+  padding: 1px 3px;
+  box-shadow: inset 0 -2px 0 var(--danger);
+}
+
+.load-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  align-items: center;
+}
+.err-msg {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+.err-msg p {
+  margin: 0;
+}
+
+.recent {
+  margin-top: var(--space-8);
+}
+.recent h2 {
+  margin: 0 0 12px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+@media (max-width: 767px) {
+  .load {
+    width: auto;
+    padding: 28px 16px var(--space-8);
+  }
+  .load h1 {
+    margin-bottom: 16px;
+    font-size: var(--text-xl);
+  }
+  .field {
+    height: 56px;
+    padding-left: 16px;
+  }
+  .field.pgn {
+    padding: 12px 14px;
+  }
+  .field.pgn .q,
+  .pgnview {
+    min-height: 176px;
+    font-size: var(--text-sm);
+  }
+  .site-m {
+    margin-top: 10px;
+  }
+  .load-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .load-row .btn {
+    width: 100%;
+  }
+  .recent {
+    margin-top: 28px;
+  }
+}

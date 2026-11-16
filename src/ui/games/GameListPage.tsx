@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { NotFound } from '../app/NotFound'
+import { Shell } from '../app/Shell'
+import { Empty } from '../feedback/Empty'
+import { ErrorState, RateLimited } from '../feedback/ErrorState'
+import { Icon } from '../icons/Icon'
+import { Filters } from './Filters'
+import { GameRow } from './GameRow'
+import { EMPTY_ENTRY, listKey, useListStore, type ListEntry } from './listStore'
+import {
+  NO_FILTERS,
+  SITE_NAME,
+  countLabel,
+  cursorMonth,
+  filterGames,
+  filtersToParams,
+  groupByMonth,
+  hasFilters,
+  isSite,
+  parseFilters,
+  profileUrl,
+  type Filters as FilterValues,
+  type Site,
+} from './model'
+import './games.css'
+
+export function GameListPage() {
+  const { site, username = '' } = useParams()
+  if (!isSite(site) || username === '') return <NotFound />
+  const name = username.toLowerCase()
+  return <GameList key={listKey(site, name)} site={site} username={name} />
+}
+
+const other = (s: Site): Site => (s === 'chesscom' ? 'lichess' : 'chesscom')
+
+function GameList({ site, username }: { site: Site; username: string }) {
+  const key = listKey(site, username)
+  const entry: ListEntry = useListStore((s) => s.lists[key]) ?? EMPTY_ENTRY
+  const loadMore = useListStore((s) => s.loadMore)
+  const more = useCallback(() => void loadMore(site, username), [loadMore, site, username])
+
+  // First visit, or a stale non-rate-limit failure: fetch. Cached lists render as they are.
+  useEffect(() => {
+    const e = useListStore.getState().lists[key]
+    if (!e || (!e.loading && ((!e.started && !e.error) || (e.error && e.error.code !== 'rate_limited')))) more()
+  }, [key, more])
+
+  const [params, setParams] = useSearchParams()
+  const filters = useMemo(() => parseFilters(params), [params])
+  const setFilters = (f: FilterValues) =>
+    setParams(filtersToParams(f, params), { replace: true, preventScrollReset: true })
+  const visible = useMemo(() => filterGames(entry.games, filters, username), [entry.games, filters, username])
+  const groups = useMemo(() => groupByMonth(visible), [visible])
+
+  // Infinite scroll: a sentinel below the rows asks for the next page as it nears the viewport.
+  const sentinel = useRef<HTMLDivElement>(null)
+  const canMore = entry.started && !entry.done && !entry.loading && !entry.error
+  useEffect(() => {
+    const el = sentinel.current
+    if (!canMore || !el) return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && more(), {
+      rootMargin: '0px 0px 600px 0px',
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [canMore, entry.games.length, more])
+
+  const siteName = SITE_NAME[site]
+  const err = entry.error
+  const otherSite = other(site)
+
+  const failure = err ? (
+    err.code === 'rate_limited' ? (
+      <RateLimited site={siteName} until={entry.retryAt ?? Date.now()} month={cursorMonth(entry.cursor)} onRetry={more} />
+    ) : err.code === 'not_found' ? (
+      <ErrorState
+        title={`No ${siteName} player called ${username}`}
+        actions={
+          <>
+            <Link className="btn" to={`/${otherSite}/${username}`}>
+              Search {SITE_NAME[otherSite]}
+            </Link>
+            <Link className="btn" to={`/?${new URLSearchParams({ q: username, site })}`}>
+              Edit username
+            </Link>
+          </>
+        }
+      />
+    ) : (
+      <ErrorState
+        title={`Couldn’t reach ${siteName}`}
+        actions={
+          <button type="button" className="btn" onClick={more}>
+            <Icon name="retry" size={18} /> Retry
+          </button>
+        }
+      />
+    )
+  ) : null
+
+  const ext = (
+    <a
+      className="tb-btn only-m"
+      href={profileUrl(site, username)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open on ${siteName}`}
+    >
+      <Icon name="ext" />
+    </a>
+  )
+
+  let body
+  if (!entry.started && err?.code === 'not_found') {
+    body = failure
+  } else {
+    const empty = entry.started && entry.done && visible.length === 0
+    body = (
+      <div className="lp">
+        <div className="lp-head">
+          <h1>{username}</h1>
+          <a
+            className="site only-d"
+            href={profileUrl(site, username)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${username} on ${siteName}`}
+          >
+            {siteName} <Icon name="ext" size={14} />
+          </a>
+        </div>
+        {entry.started && (
+          <Filters
+            site={site}
+            value={filters}
+            onChange={setFilters}
+            count={countLabel(visible, !!err && !entry.done)}
+          />
+        )}
+        {entry.started && entry.games.length === 0 && entry.done ? (
+          <Empty
+            title={`${username} has no games on ${siteName}`}
+            actions={
+              <Link className="btn" to={`/${otherSite}/${username}`}>
+                Search {SITE_NAME[otherSite]}
+              </Link>
+            }
+          />
+        ) : empty && hasFilters(filters) ? (
+          <Empty
+            title="No games match these filters"
+            actions={
+              <button type="button" className="btn" onClick={() => setFilters(NO_FILTERS)}>
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          entry.started && (
+            <div className="tbl" aria-busy={entry.loading}>
+              <div className="th only-d" aria-hidden="true">
+                <span />
+                <span>Opponent</span>
+                <span>You</span>
+                <span>Opening</span>
+                <span>Time</span>
+                <span>Moves</span>
+                <span>Date</span>
+                <span />
+              </div>
+              {groups.map((m) => (
+                <section key={m.key} aria-labelledby={`m-${m.key}`}>
+                  <h2 className="month" id={`m-${m.key}`}>
+                    {m.label}
+                  </h2>
+                  {m.games.map((g) => (
+                    <GameRow key={g.id} game={g} username={username} />
+                  ))}
+                </section>
+              ))}
+            </div>
+          )
+        )}
+        {failure}
+        <div ref={sentinel} className="sentinel" aria-hidden="true" />
+      </div>
+    )
+  }
+
+  return (
+    <Shell
+      docTitle={username}
+      crumb={{ to: '/', label: 'Load' }}
+      back={{ to: '/', label: 'Load' }}
+      title={username}
+      actions={ext}
+      busy={entry.loading}
+    >
+      {body}
+    </Shell>
+  )
+}

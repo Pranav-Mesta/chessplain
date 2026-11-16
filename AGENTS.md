@@ -5,12 +5,12 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 ## Folder map
 
 - `AGENTS.md`, `LICENSE`
-- `public/_headers` COOP/COEP headers
+- `public/_headers` COOP/COEP headers; `public/_redirects` SPA fallback
 - `public/engine/` Stockfish binaries, copied by `scripts/copy-engine.mjs`, git-ignored
 - `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5), `scripts/calibrate-rating.mjs`
 - `src/core/math`, `src/core/tree`, `src/core/engine`, `src/core/book`, `src/core/grade`, `src/core/coach`, `src/core/report`, `src/core/data`
 - `src/state/review.ts`, `src/state/url.ts`
-- `src/ui/`
+- `src/ui/app` (router, shell, theme), `src/ui/load`, `src/ui/games` (list + cached list store), `src/ui/feedback`, `src/ui/review`, `src/ui/icons`
 - `tests/fixtures/`
 - `e2e/` Playwright tests
 

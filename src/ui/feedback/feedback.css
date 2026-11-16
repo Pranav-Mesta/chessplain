@@ -1,0 +1,45 @@
+.state {
+  margin: var(--space-9) auto 0;
+  width: min(440px, 100% - 2 * var(--space-4));
+  text-align: left;
+}
+.state h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  line-height: var(--leading-tight);
+}
+.state p {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: var(--text-lg);
+}
+.drain {
+  margin-top: var(--space-5);
+  height: 3px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.drain i {
+  display: block;
+  height: 100%;
+  background: var(--warn);
+  transform-origin: left;
+  transition: transform 250ms linear;
+}
+.state .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: var(--space-5);
+}
+@media (max-width: 767px) {
+  .state {
+    margin-top: var(--space-7);
+  }
+  .state .acts .btn {
+    flex: 1;
+  }
+}
