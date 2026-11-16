@@ -1,0 +1,211 @@
+import { Chess, castlingSide, normalizeMove } from 'chessops/chess'
+import type { Position } from 'chessops/chess'
+import { makeFen, parseFen } from 'chessops/fen'
+import { makeSanAndPlay } from 'chessops/san'
+import type { Move } from 'chessops/types'
+import { kingCastlesTo, makeSquare, makeUci, parseUci } from 'chessops/util'
+
+/**
+ * Node ids are deterministic: parent id + '/' + uci. The root id is '' so its
+ * children are '/e2e4', '/d2d4', ... Same line, same id (stable for URLs/IDB).
+ */
+export type NodeId = string
+
+export interface MoveNode {
+  id: NodeId
+  parent: NodeId | null
+  children: NodeId[]
+  ply: number
+  san: string
+  uci: string
+  fen: string
+  mainline: boolean
+  userAdded: boolean
+}
+
+export interface GameTree {
+  nodes: Record<NodeId, MoveNode>
+  rootFen: string
+  headers: Record<string, string>
+}
+
+export type Path = NodeId[]
+
+export const ROOT: NodeId = ''
+
+/** Node by id; throws if absent. */
+export function getNode(tree: GameTree, id: NodeId): MoveNode {
+  const n = tree.nodes[id]
+  if (!n) throw new Error(`unknown node: ${id}`)
+  return n
+}
+
+/** Position for a FEN, or undefined if the FEN is invalid. */
+export function positionFromFen(fen: string): Position | undefined {
+  const setup = parseFen(fen)
+  if (setup.isErr) return undefined
+  const pos = Chess.fromSetup(setup.value)
+  return pos.isErr ? undefined : pos.value
+}
+
+/** Uci in engine notation: standard castling is king-two-squares (e1g1). */
+function engineUci(pos: Position, move: Move): string {
+  const side = castlingSide(pos, move)
+  if ('from' in move && side) {
+    return makeSquare(move.from) + makeSquare(kingCastlesTo(pos.turn, side))
+  }
+  return makeUci(move)
+}
+
+export interface Played {
+  san: string
+  uci: string
+  fen: string
+}
+
+/** Plays a move (castling may be king-to-rook or king-two-squares) on `pos`, mutating `pos`. Throws if illegal. */
+export function playMove(pos: Position, move: Move): Played {
+  const m = normalizeMove(pos, move)
+  if (!pos.isLegal(m)) throw new Error('illegal move')
+  const uci = engineUci(pos, m)
+  const san = makeSanAndPlay(pos, m)
+  return { san, uci, fen: makeFen(pos.toSetup()) }
+}
+
+export function playUci(fen: string, uci: string): Played {
+  const pos = positionFromFen(fen)
+  if (!pos) throw new Error(`invalid fen: ${fen}`)
+  const move = parseUci(uci)
+  if (!move) throw new Error(`illegal uci: ${uci}`)
+  try {
+    return playMove(pos, move)
+  } catch {
+    throw new Error(`illegal move ${uci} in ${fen}`)
+  }
+}
+
+export function childId(parent: NodeId, uci: string): NodeId {
+  return parent + '/' + uci
+}
+
+export function rootNode(fen: string): MoveNode {
+  return {
+    id: ROOT,
+    parent: null,
+    children: [],
+    ply: 0,
+    san: '',
+    uci: '',
+    fen,
+    mainline: true,
+    userAdded: false,
+  }
+}
+
+/** Move nodes along the main line, excluding the root. */
+export function mainline(tree: GameTree): MoveNode[] {
+  const out: MoveNode[] = []
+  let n = getNode(tree, ROOT)
+  for (;;) {
+    const first = n.children[0]
+    if (first === undefined) break
+    const next = getNode(tree, first)
+    if (!next.mainline) break
+    out.push(next)
+    n = next
+  }
+  return out
+}
+
+/** Adds a move after `at`, or returns the existing child with the same uci. Throws on illegal moves. */
+export function addMove(tree: GameTree, at: NodeId, uci: string): { tree: GameTree; id: NodeId } {
+  const parent = tree.nodes[at]
+  if (!parent) throw new Error(`unknown node: ${at}`)
+  const id = childId(at, uci)
+  if (tree.nodes[id]) return { tree, id }
+  const played = playUci(parent.fen, uci)
+  const node: MoveNode = {
+    id,
+    parent: at,
+    children: [],
+    ply: parent.ply + 1,
+    san: played.san,
+    uci: played.uci,
+    fen: played.fen,
+    mainline: false,
+    userAdded: true,
+  }
+  return {
+    tree: {
+      ...tree,
+      nodes: {
+        ...tree.nodes,
+        [at]: { ...parent, children: [...parent.children, id] },
+        [id]: node,
+      },
+    },
+    id,
+  }
+}
+
+/** Removes a user-added node and all descendants. Anything else returns the tree unchanged. */
+export function deleteLine(tree: GameTree, id: NodeId): GameTree {
+  const node = tree.nodes[id]
+  if (!node || !node.userAdded || node.parent === null) return tree
+  const nodes: Record<NodeId, MoveNode> = { ...tree.nodes }
+  const stack = [id]
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    for (const c of getNode(tree, cur).children) stack.push(c)
+    delete nodes[cur]
+  }
+  const parent = getNode(tree, node.parent)
+  nodes[parent.id] = { ...parent, children: parent.children.filter((c) => c !== id) }
+  return { ...tree, nodes }
+}
+
+function sibling(tree: GameTree, id: NodeId, step: 1 | -1): NodeId {
+  const node = tree.nodes[id]
+  if (!node || node.parent === null) return id
+  const sibs = getNode(tree, node.parent).children
+  if (sibs.length < 2) return id
+  const i = sibs.indexOf(id)
+  return sibs[(i + step + sibs.length) % sibs.length] ?? id
+}
+
+export const nav = {
+  start: (): NodeId => ROOT,
+  back: (tree: GameTree, id: NodeId): NodeId => tree.nodes[id]?.parent ?? id,
+  forward: (tree: GameTree, id: NodeId): NodeId => tree.nodes[id]?.children[0] ?? id,
+  siblingNext: (tree: GameTree, id: NodeId): NodeId => sibling(tree, id, 1),
+  siblingPrev: (tree: GameTree, id: NodeId): NodeId => sibling(tree, id, -1),
+  end: (tree: GameTree, id: NodeId): NodeId => {
+    let cur = id
+    for (;;) {
+      const next = tree.nodes[cur]?.children[0]
+      if (next === undefined) return cur
+      cur = next
+    }
+  },
+}
+
+/** Ucis from the root to `id`. */
+export function ucisTo(tree: GameTree, id: NodeId): string[] {
+  const out: string[] = []
+  let n = tree.nodes[id]
+  while (n && n.parent !== null) {
+    out.push(n.uci)
+    n = tree.nodes[n.parent]
+  }
+  return out.reverse()
+}
+
+/** Node reached by following `ucis` from the root, or null if the line is not in the tree. */
+export function pathFromUcis(tree: GameTree, ucis: string[]): NodeId | null {
+  let id = ROOT
+  for (const u of ucis) {
+    id = childId(id, u)
+    if (!tree.nodes[id]) return null
+  }
+  return id
+}
