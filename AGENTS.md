@@ -4,21 +4,24 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 
 ## Folder map
 
-- `src/core/` pure logic (PGN, analysis, classification). No React, no DOM.
-- `src/engine/` Stockfish worker wrapper.
-- `src/state/` zustand stores.
-- `src/ui/` React components.
-- `src/storage/` IndexedDB and share-link codecs.
-- `public/engine/` Stockfish binaries, copied on `npm install`, git-ignored.
-- `e2e/` Playwright tests.
+- `AGENTS.md`, `LICENSE`
+- `public/_headers` COOP/COEP headers
+- `public/engine/` Stockfish binaries, copied by `scripts/copy-engine.mjs`, git-ignored
+- `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5)
+- `src/core/math`, `src/core/tree`, `src/core/engine`, `src/core/book`, `src/core/grade`, `src/core/coach`, `src/core/report`, `src/core/data`
+- `src/state/review.ts`, `src/state/url.ts`
+- `src/ui/`
+- `tests/fixtures/`
+- `e2e/` Playwright tests
 
 ## Rules
 
 - Core is pure and tested; UI is thin.
 - Only `src/state/review.ts` owns the cursor.
+- Engine: use `stockfish-19-lite.js` when `crossOriginIsolated`, else `stockfish-19-lite-single.js`. Default depth is 16 multi-threaded and 12 single-threaded.
 - Hosting is static (Cloudflare Pages) with COOP/COEP headers (`public/_headers`, mirrored in the Vite dev/preview servers). Under `require-corp`, load no cross-origin fonts, images or scripts. Fonts are self-hosted.
 - Every dependency and asset must be GPL-3.0 compatible.
-- Copy: concise, no fluff.
+- Copy: No taglines, helper text or eyebrow labels; hierarchy does the work.
 
 ## Commands
 
