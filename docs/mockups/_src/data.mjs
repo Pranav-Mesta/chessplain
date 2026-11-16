@@ -29,7 +29,7 @@ export const EVALS = [
 export const CURRENT_PLY = 29 // after 15.Bxd7+
 
 export const GRADES = [
-  'brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'miss',
+  'brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder',
 ]
 
 export const GRADE_NAME = {

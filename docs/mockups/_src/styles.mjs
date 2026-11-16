@@ -272,4 +272,9 @@ button{font:inherit;color:inherit;letter-spacing:inherit}
 .crow>div{min-width:0}.crow .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .board[style*="--bandw:12px"] .eval-num{display:none}
+
+.sq.graded::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--tint) var(--grade-tint),transparent)}
+.sq-badge{position:absolute;z-index:3;display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35));pointer-events:none}
+.sq-badge .glyph{display:block}
+.glyph{flex:none}
 `

@@ -146,7 +146,7 @@ export const reviewM = (tab = 'Review') => {
   let sheet
   if (tab === 'Review') {
     sheet = `<div class="sheet" style="top:532px"><div class="grab"></div>${segTabs('Review')}
-      <div class="m-coach"><div class="coach-head">${glyph('best', 22)}<span class="coach-grade" style="color:var(--g-best);font-size:15px">Best</span><span class="coach-move" style="font-size:15px">15. Bxd7+</span><span class="coach-eval">+7.4</span></div><p class="coach-line">Spot on, taking the rook on d7 with check.</p></div>
+      <div class="m-coach"><div class="coach-head">${glyph('best', 24)}<span class="coach-grade" style="color:var(--g-best);font-size:15px">Best</span><span class="coach-move" style="font-size:15px">15. Bxd7+</span><span class="coach-eval">+7.4</span></div><p class="coach-line">Spot on, taking the rook on d7 with check.</p></div>
       ${strip()}<div class="m-graph">${graph({ w: 343, h: 44, marks: false })}</div><div style="flex:1"></div>${thumb()}</div>`
   } else {
     sheet = `<div class="sheet" style="top:150px"><div class="grab"></div>${segTabs(tab)}<div style="flex:1;overflow:hidden;display:flex;flex-direction:column">${tab === 'Report' ? report(true) : settings()}</div>${thumb()}</div>`

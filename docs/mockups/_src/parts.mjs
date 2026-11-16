@@ -1,3 +1,4 @@
+import { GRADE_GLYPH } from '../../../src/ui/icons/grade-glyphs.ts'
 import { MOVES, EVALS, CURRENT_PLY, GRADES, GRADE_NAME, POSITION, winPct } from './data.mjs'
 
 /* ---------- icons: one 20px grid, 1.75 stroke, round caps ---------- */
@@ -32,37 +33,16 @@ export const icon = (n, s = 20, cls = '') =>
 export const logo = (s = 22) =>
   `<svg width="${s}" height="${s}" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="3" fill="currentColor" opacity=".18"/><rect x="1" y="1" width="10" height="10" rx="3" fill="currentColor"/><rect x="11" y="11" width="10" height="10" rx="3" fill="currentColor"/></svg>`
 
-/* ---------- grade glyphs: distinct silhouettes ---------- */
-const SHAPE = {
-  brilliant: '<path d="M10 .8L19.2 10 10 19.2.8 10z"/>',
-  great: '<circle cx="10" cy="10" r="9"/>',
-  best: '<path d="M10 .6l2.75 6.05 6.6.7-4.95 4.45 1.4 6.5L10 14.95 4.2 18.3l1.4-6.5L.65 7.35l6.6-.7z"/>',
-  excellent: '<path d="M10 .8l8 4.6v9.2l-8 4.6-8-4.6V5.4z"/>',
-  good: '<circle cx="10" cy="10" r="8" fill="none" stroke-width="2.2"/>',
-  book: '<path d="M3.5 1.5h13v17L10 14l-6.5 4.5z"/>',
-  inaccuracy: '<path d="M10 1.2l9 16.6H1z"/>',
-  mistake: '<rect x="1.5" y="1.5" width="17" height="17" rx="4"/>',
-  blunder: '<path d="M6.3 1h7.4L19 6.3v7.4L13.7 19H6.3L1 13.7V6.3z"/>',
-  miss: '<path d="M10 18.8L1 2.2h18z"/>',
-}
-const MARK = {
-  brilliant: '<text x="10" y="13.6" text-anchor="middle" font-size="9.5" font-weight="800" letter-spacing="-.6">!!</text>',
-  great: '<text x="10" y="14" text-anchor="middle" font-size="11" font-weight="800">!</text>',
-  best: '',
-  excellent: '<path d="M6.3 11.6L10 7.9l3.7 3.7" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
-  good: '<path d="M6.6 10.2l2.3 2.3 4.6-4.8" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  book: '',
-  inaccuracy: '<text x="10" y="16" text-anchor="middle" font-size="8.2" font-weight="800" letter-spacing="-.4">?!</text>',
-  mistake: '<text x="10" y="14" text-anchor="middle" font-size="11" font-weight="800">?</text>',
-  blunder: '<text x="10" y="13.7" text-anchor="middle" font-size="9.5" font-weight="800" letter-spacing="-.6">??</text>',
-  miss: '<path d="M7.6 5.4l4.8 4.8M12.4 5.4l-4.8 4.8" fill="none" stroke-width="2" stroke-linecap="round"/>',
-}
+/* ---------- grade badges: geometry shared with src/ui/icons/grades.tsx ---------- */
 export const glyph = (g, s = 18) => {
   if (!g) return ''
-  const hollow = g === 'good'
-  return `<svg class="glyph" width="${s}" height="${s}" viewBox="0 0 20 20" role="img" aria-label="${GRADE_NAME[g]}">` +
-    `<g style="fill:${hollow ? 'none' : `var(--g-${g})`};stroke:var(--g-${g})" stroke-width="0">${SHAPE[g]}</g>` +
-    `<g style="fill:${hollow ? `var(--g-${g})` : 'var(--grade-ink)'};stroke:${hollow ? `var(--g-${g})` : 'var(--grade-ink)'}" font-family="var(--font-ui)">${MARK[g]}</g></svg>`
+  const parts = GRADE_GLYPH[g].map((p) => {
+    const ink = p.badge ? `var(--g-${g})` : 'var(--grade-ink)'
+    return p.w
+      ? `<path d="${p.d}" fill="none" stroke="${ink}" stroke-width="${p.w}" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<path d="${p.d}" fill="${ink}"/>`
+  }).join('')
+  return `<svg class="glyph" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${GRADE_NAME[g]}"><circle cx="12" cy="12" r="12" fill="var(--g-${g})"/>${parts}</svg>`
 }
 
 /* ---------- pieces ---------- */
@@ -74,7 +54,7 @@ const piece = (ch) => {
 }
 
 /* ---------- board with printed border: left band = eval, bottom = files, right = ranks ---------- */
-export const board = ({ sq = 82, band = 18, lastFrom = 'b5', lastTo = 'd7', check = 'e8', evalCp = EVALS[CURRENT_PLY], arrows = [], position = POSITION, evalLabel = '+7.4' } = {}) => {
+export const board = ({ sq = 82, band = 18, lastFrom = 'b5', lastTo = 'd7', check = 'e8', evalCp = EVALS[CURRENT_PLY], arrows = [], position = POSITION, evalLabel = '+7.4', grade = { sq: 'd7', g: 'best' } } = {}) => {
   const files = 'abcdefgh'
   let cells = ''
   for (let r = 0; r < 8; r++) {
@@ -84,7 +64,9 @@ export const board = ({ sq = 82, band = 18, lastFrom = 'b5', lastTo = 'd7', chec
       const cls = ['sq', light ? 'l' : 'd']
       if (name === lastFrom || name === lastTo) cls.push('last')
       if (name === check) cls.push('chk')
-      cells += `<div class="${cls.join(' ')}">${piece(position[r][f])}</div>`
+      const tint = grade && name === grade.sq ? ` style="--tint:var(--g-${grade.g})"` : ''
+      if (tint) cls.push('graded')
+      cells += `<div class="${cls.join(' ')}"${tint}>${piece(position[r][f])}</div>`
     }
   }
   const pct = winPct(evalCp)
@@ -102,9 +84,14 @@ export const board = ({ sq = 82, band = 18, lastFrom = 'b5', lastTo = 'd7', chec
         return `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="${sq * 0.17}" stroke-linecap="round"/><path d="M${x2},${y2} L${p1} L${p2}z" fill="${col}"/>`
       }).join('')}</svg>`
     : ''
+  let badge = ''
+  if (grade) {
+    const f = files.indexOf(grade.sq[0]); const r = 8 - +grade.sq[1]; const bs = Math.max(24, Math.round(sq * 0.4))
+    badge = `<span class="sq-badge" style="left:${(f + 1) * sq - bs * 0.62}px;top:${r * sq - bs * 0.38}px">${glyph(grade.g, bs)}</span>`
+  }
   return `<div class="board" style="--sq:${sq}px;--bandw:${band}px">
     <div class="band-eval" aria-label="Evaluation ${evalLabel}"><div class="eval-w" style="height:${pct.toFixed(1)}%"></div><span class="eval-num">${evalLabel}</span></div>
-    <div class="squares">${cells}${arrowSvg}</div>
+    <div class="squares">${cells}${arrowSvg}${badge}</div>
     <div class="band-ranks">${rankLbl}</div>
     <div class="band-files">${fileLbl}</div>
   </div>`

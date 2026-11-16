@@ -86,7 +86,7 @@ const sys = () => {
   <div><h3>Colour</h3><div class="swl">${sw('--bg', 'bg')}${sw('--surface', 'surface')}${sw('--surface-2', 'surface-2')}${sw('--line', 'line')}${sw('--text', 'text')}${sw('--text-2', 'text-2')}${sw('--accent', 'accent')}${sw('--accent-soft', 'accent-soft')}${sw('--shell', 'shell')}${sw('--danger', 'danger')}${sw('--warn', 'warn')}${sw('--eval-white', 'eval white')}</div></div>
   <div class="typeramp"><h3>Type · Hanken Grotesk</h3><p style="font-size:56px;font-weight:700;letter-spacing:-.025em">82<span style="font-size:20px;color:var(--text-3)">%</span></p><p style="font-size:28px;font-weight:700;letter-spacing:-.025em">northfile</p><p style="font-size:16px">Spot on, taking the rook on d7 with check.</p><p style="font-size:14px;font-weight:500">15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#</p><p style="font-size:12px;color:var(--text-3);font-weight:600">a b c d e f g h</p></div>
   </div>
-  <h3 style="margin:32px 0 12px;font-size:15px">Board themes</h3><div class="bthemes">${['club', 'walnut', 'slate', 'ink', 'coral', 'night'].map((b) => `<figure><div class="vw-board-fixed" data-board="${b}">${board({ sq: 26, band: 10, arrows: [] })}</div><figcaption>${b[0].toUpperCase() + b.slice(1)}</figcaption></figure>`).join('')}</div>
+  <h3 style="margin:32px 0 12px;font-size:15px">Board themes</h3><div class="bthemes">${['club', 'walnut', 'slate', 'ink', 'coral', 'night'].map((b) => `<figure><div class="vw-board-fixed" data-board="${b}">${board({ sq: 26, band: 10, arrows: [], grade: null })}</div><figcaption>${b[0].toUpperCase() + b.slice(1)}</figcaption></figure>`).join('')}</div>
   </section>`
 }
 

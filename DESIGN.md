@@ -1,6 +1,6 @@
 # Chessplain design system
 
-Status: **proposed, awaiting owner approval** (Task 11 gate). Once approved, record the approval date and any changes here before UI code starts.
+Status: **approved by the owner 2026-11-17**, with one revision: grade markers are circle badges (see Grades).
 
 Tokens live in `src/ui/tokens.css`. This file explains them. Mockups: `docs/mockups/index.html` (regenerate with `node docs/mockups/_src/build.mjs .`).
 
@@ -84,22 +84,36 @@ No entrance animations on pages, no confetti, no count-up on accuracy.
 
 ## Grades
 
-Ten grades, each distinct by **silhouette** as well as colour, so they survive colour blindness and greyscale. Glyph ink is white on light theme fills, near-black on dark theme fills (dark fills are lighter for contrast).
+Approved revision (owner, 2026-11-17): grade markers read the way players already know them from game review on the big sites, but every badge is **our own artwork**. It is drawn from scratch with the standard annotation symbols (!!, !, ?!, ?, ??). We never copy or trace another site's icon files or sample its colours.
 
-| Grade | Shape | Mark | Light | Dark |
-|---|---|---|---|---|
-| Brilliant | diamond | !! | #128a86 | #1fb3ad |
-| Great | circle | ! | #2f6fc4 | #4f8fe6 |
-| Best | five-point star | — | #3d8a2c | #5aae45 |
-| Excellent | hexagon | chevron up | #6f9a2a | #93b93c |
-| Good | ring (hollow circle) | check | #6d7d70 | #8a998d |
-| Book | bookmark | — | #8a6a45 | #a8845a |
-| Inaccuracy | triangle, point up | ?! | #a67b00 | #d8a514 |
-| Mistake | rounded square | ? | #d0661c | #e97d2e |
-| Blunder | octagon | ?? | #c43a33 | #e5544b |
-| Miss | triangle, point down | × | #b23d78 | #d0569a |
+Each grade is a **filled circle badge in the grade colour with a white glyph** centred in it. Glyphs are bold, rounded SVG paths on a 24×24 grid with no font dependency, legible from 14px up.
 
-Glyphs are SVG (20px grid), shown at 13 (graph), 16 (move list), 18 (tables), 22–26 (coach line). The grade name is always available as `aria-label`.
+| Grade | Glyph | Colour (both themes) | Contrast vs white |
+|---|---|---|---|
+| Brilliant | !! | teal #0e8c8c | 4.1 |
+| Great | ! | blue #2c6cd1 | 5.0 |
+| Best | five-point star | green #3c8a2e | 4.3 |
+| Excellent | thumbs-up | light green #62952b | 3.6 |
+| Good | check | muted green #68876b | 4.0 |
+| Book | open book | tan #8e6a44 | 4.9 |
+| Inaccuracy | ?! | ochre-yellow #a17a00 | 4.0 |
+| Mistake | ? | orange #c95f0c | 4.1 |
+| Miss | × | red-pink #c3335e | 5.3 |
+| Blunder | ?? | red #c42d2a | 5.6 |
+
+One palette serves both themes. Every fill is at least 3.5:1 against its white glyph and at least 3:1 against both page grounds (#eef0ea and #0d1411). Yellow can't carry a white glyph at full brightness, so Inaccuracy is a deep ochre-yellow.
+
+**Source:** geometry lives in `src/ui/icons/grade-glyphs.ts`, which is the single source for the app and the mockup generator. The React API is in `src/ui/icons/grades.tsx`:
+
+```tsx
+<GradeIcon grade="best" size={16} />        // role="img", aria-label "Best"
+<GradeIcon grade="blunder" size={24} title={null} />  // decorative, next to a visible label
+gradeColor('mistake')  // 'var(--g-mistake)'
+```
+
+**Sizes:** 13 on the eval graph, 14 in the mobile move strip, 16 in the move list, 18 in tables, 24 in the coach line, and at least 24 (40% of a square) on the board.
+
+**On the board:** the destination square of the current move is tinted in the grade colour (`--grade-tint`, 42% mix; this replaces the last-move yellow on that square). The badge sits on the square's **top-right corner**, overhanging it by about 38% of its size, with a small drop shadow so it reads over any piece or neighbouring square.
 
 ## Eval bar and graph
 
@@ -134,8 +148,8 @@ Piece sets: **cburnett** (default; Colin M.L. Burnett, GPLv2+, shipped in chessg
 | Tabs | Desktop panel: text tabs with a 2px accent underline. Mobile: segmented control at the top of the sheet. |
 | Chip | 32px pill; recent players. |
 | Game row | 52px desktop grid (result numeral, opponent + rating, your rating, opening, time, moves, date, chevron); 2-line 64px on mobile. Results print as 1 / 0 / ½ in accent / danger / secondary. Months are sticky headers. |
-| Coach block | Grade glyph, grade name in grade colour, move, eval chip; one sentence below at 16px. |
-| Scoresheet | Numbered rows, White and Black columns, zebra fill, grade glyph right-aligned in each cell. Current move: accent-soft fill + 1.5px accent ring. |
+| Coach block | 24px grade badge, grade name in grade colour, move, eval chip; one sentence below at 16px. |
+| Scoresheet | Numbered rows, White and Black columns, zebra fill, 16px grade badge right-aligned in each cell. Current move: accent-soft fill + 1.5px accent ring. |
 | Top moves | Switch; up to 3 lines, each an eval chip + bold first move + continuation. |
 | Controls | Desktop: start, prev, next, end, then "Next key moment" at the right of the panel foot. Mobile: the same in a 64px thumb bar, Next as the primary green button. |
 | Report | Two accuracy columns (number, "Accuracy", game rating), eval graph, grade table White vs Black (zeros dimmed), Copy report link + Share. |

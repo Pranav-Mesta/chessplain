@@ -47,7 +47,7 @@
     --space-10: 72px;
 
     /* Radii */
-    --radius-xs: 3px;     /* grade glyph squares, focus inset */
+    --radius-xs: 3px;     /* focus inset, small marks */
     --radius-sm: 6px;     /* buttons, inputs, rows */
     --radius-md: 10px;    /* panels, cards, popovers */
     --radius-lg: 16px;    /* mobile sheet top corners */
@@ -111,18 +111,20 @@
     --graph-line: #15211b;
     --graph-cursor: var(--accent);
 
-    /* Grades: fill colour for the glyph shape; glyph ink is --grade-ink */
+    /* Grades: filled circle badges, white glyph (grade-glyphs.ts). One set for both themes:
+       every fill is >=3.5:1 against white and >=3:1 against both page grounds. */
     --grade-ink: #ffffff;
-    --g-brilliant: #128a86;
-    --g-great: #2f6fc4;
-    --g-best: #3d8a2c;
-    --g-excellent: #6f9a2a;
-    --g-good: #6d7d70;
-    --g-book: #8a6a45;
-    --g-inaccuracy: #a67b00;
-    --g-mistake: #d0661c;
-    --g-blunder: #c43a33;
-    --g-miss: #b23d78;
+    --g-brilliant: #0e8c8c;
+    --g-great: #2c6cd1;
+    --g-best: #3c8a2e;
+    --g-excellent: #62952b;
+    --g-good: #68876b;
+    --g-book: #8e6a44;
+    --g-inaccuracy: #a17a00;
+    --g-mistake: #c95f0c;
+    --g-miss: #c3335e;
+    --g-blunder: #c42d2a;
+    --grade-tint: 42%; /* destination-square tint strength on the board */
   }
 
   :root[data-theme='dark'] {
@@ -158,17 +160,6 @@
     --graph-white: #3a4840;
     --graph-black: #18221d;
     --graph-line: #e7ebe1;
-    --grade-ink: #0b120e;
-    --g-brilliant: #1fb3ad;
-    --g-great: #4f8fe6;
-    --g-best: #5aae45;
-    --g-excellent: #93b93c;
-    --g-good: #8a998d;
-    --g-book: #a8845a;
-    --g-inaccuracy: #d8a514;
-    --g-mistake: #e97d2e;
-    --g-blunder: #e5544b;
-    --g-miss: #d0569a;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -205,17 +196,6 @@
       --graph-white: #3a4840;
       --graph-black: #18221d;
       --graph-line: #e7ebe1;
-      --grade-ink: #0b120e;
-      --g-brilliant: #1fb3ad;
-      --g-great: #4f8fe6;
-      --g-best: #5aae45;
-      --g-excellent: #93b93c;
-      --g-good: #8a998d;
-      --g-book: #a8845a;
-      --g-inaccuracy: #d8a514;
-      --g-mistake: #e97d2e;
-      --g-blunder: #e5544b;
-      --g-miss: #d0569a;
     }
   }
 
