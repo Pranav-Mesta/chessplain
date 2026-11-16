@@ -39,7 +39,10 @@ export function gameAccuracy(winsWhitePov: number[], color: Color): number {
   const weights: number[] = []
   for (let i = start; i < n - 1; i += 2) {
     const pov = (w: number) => (color === 'white' ? w : 100 - w)
-    accs.push(moveAccuracy(pov(winsWhitePov[i]), pov(winsWhitePov[i + 1])))
+    const before = winsWhitePov[i]
+    const after = winsWhitePov[i + 1]
+    if (before === undefined || after === undefined) break // unreachable: i + 1 < n
+    accs.push(moveAccuracy(pov(before), pov(after)))
     // window k starts at max(0, k - (ws - 2)): leading windows repeat the first ws positions
     const from = Math.max(0, i - (windowSize - 2))
     const sd = stdDev(winsWhitePov.slice(from, from + windowSize))
@@ -48,7 +51,7 @@ export function gameAccuracy(winsWhitePov: number[], color: Color): number {
   if (accs.length === 0) return 100
 
   const wSum = weights.reduce((a, b) => a + b, 0)
-  const weighted = accs.reduce((a, acc, k) => a + acc * weights[k], 0) / wSum
+  const weighted = accs.reduce((a, acc, k) => a + acc * (weights[k] ?? 0), 0) / wSum
   // floor avoids division by zero when an accuracy hits exactly 0
   const harmonic = accs.length / accs.reduce((a, acc) => a + 1 / Math.max(acc, 1e-6), 0)
   return (weighted + harmonic) / 2
