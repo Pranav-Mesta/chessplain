@@ -4,6 +4,10 @@ import { makeFen, parseFen } from 'chessops/fen'
 import { makeSanAndPlay } from 'chessops/san'
 import type { Move } from 'chessops/types'
 import { kingCastlesTo, makeSquare, makeUci, parseUci } from 'chessops/util'
+import type { Color } from '../math/winchance'
+
+/** The side to move in `fen`. */
+export const sideToMove = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'black' : 'white')
 
 /**
  * Node ids are deterministic: parent id + '/' + uci. The root id is '' so its

@@ -1,8 +1,9 @@
 import type { GameSummary } from '../../core/data/types'
 import type { EngineLine } from '../../core/engine/engine'
 import type { GameReport } from '../../core/report/analyse'
-import { winPercent, type Color } from '../../core/math/winchance'
-import { ROOT, mainline, playUci, positionFromFen, type GameTree, type MoveNode, type NodeId } from '../../core/tree/tree'
+import { KEY_GRADES } from '../../core/grade/keys'
+import { winPercent } from '../../core/math/winchance'
+import { ROOT, mainline, playUci, positionFromFen, sideToMove, type GameTree, type MoveNode, type NodeId } from '../../core/tree/tree'
 
 /** cyrb53: a short, stable, non-cryptographic hash. */
 function cyrb53(str: string): string {
@@ -26,7 +27,7 @@ function cyrb53(str: string): string {
 export const pgnKey = (tree: GameTree): string =>
   cyrb53(`${tree.rootFen}|${mainline(tree).map((m) => m.uci).join(' ')}`)
 
-export const sideToMove = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'black' : 'white')
+export { sideToMove }
 
 /** '15. Bxd7+' or '15… Nxd7'. */
 export function moveLabel(node: Pick<MoveNode, 'ply' | 'san'>, rootFen?: string): string {
@@ -225,8 +226,7 @@ export function tabTarget(key: string, index: number, count: number): number | n
   }
 }
 
-/** Grades worth stopping at. */
-export const KEY_GRADES = new Set(['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder', 'miss'])
+export { KEY_GRADES }
 
 /** First key moment after the cursor's main-line ply, for the button's glyph. */
 export function nextKeyMoment(tree: GameTree, report: GameReport | null, cursor: NodeId): MoveNode | null {

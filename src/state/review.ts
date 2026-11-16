@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import { createEngine as realCreateEngine, type EngineClient, type EngineLine } from '../core/engine/engine'
 import { MIN_DEPTH, analyseGame, type GameReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
-import type { Grade } from '../core/grade/grade'
+import { KEY_GRADES } from '../core/grade/keys'
 import {
   ROOT,
   addMove,
@@ -107,9 +107,6 @@ function defaultPage(): PageEvents | null {
 
 export const SETTINGS_KEY = 'chessplain:settings'
 
-const KEY_MOMENTS: ReadonlySet<Grade> = new Set<Grade>([
-  'brilliant', 'great', 'inaccuracy', 'mistake', 'blunder', 'miss',
-])
 
 export const gameKey = (s: Source) => `${s.kind}:${s.key}`
 
@@ -290,7 +287,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     const keyPlies = (tree: GameTree, report: GameReport) =>
       mainline(tree).filter((m) => {
         const g = report.plies[m.id]?.grade
-        return g !== undefined && KEY_MOMENTS.has(g)
+        return g !== undefined && KEY_GRADES.has(g)
       })
 
     return {

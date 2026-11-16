@@ -1,6 +1,6 @@
 import type { EngineLine } from '../engine/uci'
-import { winPercent, type Color } from '../math/winchance'
-import { positionFromFen } from '../tree/tree'
+import { winPercent } from '../math/winchance'
+import { positionFromFen, sideToMove } from '../tree/tree'
 
 export interface Analysed {
   fen: string
@@ -9,8 +9,6 @@ export interface Analysed {
   /** the move played from `fen` in the game, if the next position is also analysed */
   played?: string
 }
-
-export const sideToMove = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'black' : 'white')
 
 /** Side-to-move win% from the best line, or from the result when the game is over. */
 function raw(fen: string, lines: EngineLine[]): number {

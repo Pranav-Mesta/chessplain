@@ -1,9 +1,9 @@
 import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
 import { explain } from '../coach/explain'
-import { backedUpWins, sideToMove } from '../grade/backup'
+import { backedUpWins } from '../grade/backup'
 import { BoardFacts, classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
-import { mainline, playUci, positionFromFen, type GameTree, type MoveNode, type NodeId } from '../tree/tree'
+import { mainline, playUci, positionFromFen, sideToMove, type GameTree, type MoveNode, type NodeId } from '../tree/tree'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 

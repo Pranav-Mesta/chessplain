@@ -143,3 +143,14 @@ describe('tabTarget', () => {
     expect(tabTarget('End', 0, 0)).toBeNull()
   })
 })
+
+describe('one definition', () => {
+  it('sideToMove and the key grades come from core', async () => {
+    const model = await import('./model')
+    const tree = await import('../../core/tree/tree')
+    const keys = await import('../../core/grade/keys')
+    expect(model.sideToMove).toBe(tree.sideToMove)
+    expect(model.KEY_GRADES).toBe(keys.KEY_GRADES)
+    expect('sideToMove' in (await import('../../core/grade/backup'))).toBe(false)
+  })
+})
