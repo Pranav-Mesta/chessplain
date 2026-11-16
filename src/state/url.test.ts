@@ -3,7 +3,7 @@ import { decompressFromEncodedURIComponent } from 'lz-string'
 import { parsePgn } from '../core/tree/pgn'
 import { ROOT, addMove, pathFromUcis } from '../core/tree/tree'
 import { createReviewStore } from './review'
-import { chesscomKey, cursorFromUrl, cursorToSearch, parseChesscomKey, shareUrl, syncUrl } from './url'
+import { chesscomKey, cursorFromUrl, cursorToSearch, goToLine, lineFromSearch, parseChesscomKey, shareUrl, syncUrl, writeCursor } from './url'
 
 const tree = parsePgn('1. e4 e5 2. Nf3 Nc6 *')
 const stubEngine = () => ({
@@ -34,7 +34,58 @@ describe('cursorToSearch / cursorFromUrl', () => {
   })
 })
 
+describe('goToLine', () => {
+  const loaded = async () => {
+    const store = createReviewStore({ createEngine: stubEngine, storage: null })
+    await store.getState().load(tree, { kind: 'pgn', key: 'line' })
+    return store
+  }
+  it('follows the tree, then replays the rest as a side line', async () => {
+    const store = await loaded()
+    expect(goToLine(store, lineFromSearch('?line=e2e4,e7e5,g1f3,g8f6,f3e5'))).toBe(5)
+    const s = store.getState()
+    expect(s.cursor).toBe('/e2e4/e7e5/g1f3/g8f6/f3e5')
+    expect(s.tree!.nodes['/e2e4/e7e5/g1f3/g8f6']!.userAdded).toBe(true)
+    expect(s.tree!.nodes['/e2e4/e7e5/g1f3/b8c6']!.mainline).toBe(true)
+  })
+  it('stops at the deepest legal prefix', async () => {
+    const store = await loaded()
+    expect(goToLine(store, ['e2e4', 'c7c5', 'e4e5', 'zzzz', 'g1f3'])).toBe(3)
+    expect(store.getState().cursor).toBe('/e2e4/c7c5/e4e5')
+    const s2 = await loaded()
+    expect(goToLine(s2, ['e2e4', 'e7e5', 'e1e3'])).toBe(2)
+    expect(s2.getState().cursor).toBe('/e2e4/e7e5')
+  })
+  it('resolves nothing for an absent or wholly illegal line', async () => {
+    const store = await loaded()
+    expect(goToLine(store, [])).toBe(0)
+    expect(goToLine(store, ['e2e5'])).toBe(0)
+    expect(store.getState().cursor).toBe(ROOT)
+  })
+})
+
+describe('writeCursor', () => {
+  it('clears ?line= at the root and keeps path and hash', () => {
+    const history = { state: null, replaceState: vi.fn() }
+    writeCursor({ tree, cursor: ROOT }, history, { pathname: '/review/pgn', hash: '#h' })
+    expect(history.replaceState).toHaveBeenLastCalledWith(null, '', '/review/pgn#h')
+  })
+})
+
 describe('shareUrl', () => {
+  it('shares a pgn game without side lines; ?line= names the side line', () => {
+    const { tree: t2, id } = addMove(tree, '/e2e4', 'c7c5')
+    const url = shareUrl({ source: { kind: 'pgn', key: 'k' }, tree: t2, cursor: id }, 'https://x.y')
+    expect(url.startsWith('https://x.y/review/pgn?line=e2e4,c7c5#')).toBe(true)
+    const shared = parsePgn(decompressFromEncodedURIComponent(url.slice(url.indexOf('#') + 1)))
+    expect(shared.nodes).toEqual(tree.nodes)
+  })
+  it('drops variations the pasted pgn carried too', () => {
+    const v = parsePgn('1. e4 (1. d4 d5) 1... e5 *')
+    const url = shareUrl({ source: { kind: 'pgn', key: 'k' }, tree: v, cursor: ROOT }, 'https://x.y')
+    const shared = parsePgn(decompressFromEncodedURIComponent(url.slice(url.indexOf('#') + 1)))
+    expect(Object.keys(shared.nodes).sort()).toEqual(['', '/e2e4', '/e2e4/e7e5'])
+  })
   it('puts a pgn source in the hash, lz-compressed', () => {
     const url = shareUrl(
       { source: { kind: 'pgn', key: 'k' }, tree, cursor: '/e2e4' },

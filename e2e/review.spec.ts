@@ -273,6 +273,46 @@ test('the copied report link reopens on the same position', async ({ page, conte
   await expect(other.getByTestId('board')).toHaveAttribute('data-fen', fen!)
 })
 
+test('a link shared from a side line lands on it in a fresh browser, without the other side lines', async ({ page, context, browser, browserName }) => {
+  test.skip(browserName !== 'chromium')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page)
+  // a side line the sharer keeps to themself: 3...Nf6
+  await press(page, 'ArrowRight', 5)
+  await drag(page, 'g8', 'f6')
+  await expect(current(page)).toHaveText(/Nf6/)
+  await page.getByRole('button', { name: 'Back to game' }).click()
+  // the shared one: 4...d5 instead of 4...Bxf3
+  await press(page, 'ArrowRight', 2)
+  await expect(current(page)).toHaveAttribute('data-ply', '7')
+  await drag(page, 'd6', 'd5')
+  await expect(current(page)).toHaveText(/d5/)
+  const fen = await board(page).getAttribute('data-fen')
+  await page.getByRole('tab', { name: 'Report' }).click()
+  await page.getByRole('button', { name: 'Copy report link' }).click()
+  await expect(page.getByText('Link copied')).toBeVisible()
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+
+  const fresh = await browser.newContext()
+  const other = await fresh.newPage()
+  await other.goto(url)
+  await expect(other.getByTestId('board')).toHaveAttribute('data-fen', fen!)
+  await expect(other.locator('.mv[aria-current="true"]')).toHaveText(/d5/)
+  await expect(other.locator('.var .mv[data-id]')).toHaveCount(1)
+  await expect(other.locator('.var .mv[data-id]')).toHaveText(/d5/)
+  await fresh.close()
+})
+
+test('a ?line= that leads nowhere is cleared, and a broken one keeps its valid part', async ({ page }) => {
+  await open(page, OPERA, '?line=e2e5')
+  await expect(current(page)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/line=/)
+  await expect(page).toHaveURL(/\/review\/pgn#/)
+  await open(page, OPERA, '?line=e2e4,e7e5,zzzz')
+  await expect(current(page)).toHaveAttribute('data-ply', '2')
+  await expect(page).toHaveURL(/\?line=e2e4,e7e5#/)
+})
+
 test('Back mid-analysis leaves the page in one press without console errors', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('chessplain:settings', JSON.stringify({ depth: 16 })))
   const errors: string[] = []

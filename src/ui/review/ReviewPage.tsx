@@ -7,7 +7,7 @@ import { DataError, type GameSummary } from '../../core/data/types'
 import { PgnError, parsePgn } from '../../core/tree/pgn'
 import type { GameTree } from '../../core/tree/tree'
 import type { Source } from '../../state/review'
-import { chesscomKey, cursorFromUrl, shareUrl, syncUrl } from '../../state/url'
+import { chesscomKey, goToLine, lineFromSearch, shareUrl, syncUrl, writeCursor } from '../../state/url'
 import { Shell } from '../app/Shell'
 import { addReview } from '../load/reviews'
 import { ErrorState, RateLimited } from '../feedback/ErrorState'
@@ -156,10 +156,13 @@ function useBoot(route: Route, player: string | undefined): [Boot, () => void] {
       if (!live) return
       const s = review.getState()
       if (!s.tree) return
-      // The store's tree now includes saved side lines, so a reload inside one lands on it.
-      s.go(cursorFromUrl(s.tree, window.location.search))
+      // The store's tree now includes saved side lines, so a reload inside one lands on it; a shared
+      // link into a side line the tree lacks replays it.
+      goToLine(review, lineFromSearch(window.location.search))
       const black = player !== undefined && game.summary?.black.name.toLowerCase() === player
       if ((s.orientation === 'black') !== black) s.flip()
+      // ?line= now names where the cursor is: nothing, or the deepest valid part, of a broken line.
+      writeCursor(review.getState(), window.history)
       unsync = syncUrl(review, window.history)
       const info = gameInfo(game.tree.headers, game.summary)
       addReview({ path: routePath(route), white: info.white.name, black: info.black.name, result: info.result, openedAt: Date.now() })
