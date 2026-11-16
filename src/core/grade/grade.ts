@@ -29,6 +29,8 @@ export interface MoveContext {
   prevGrade: Grade | null
   /** the opponent's previous move (UCI), to recognise recaptures */
   prevUci?: string
+  /** whether the opponent's previous move captured */
+  prevWasCapture?: boolean
   /**
    * Mover's win% before and after the move, backed up along the game's line
    * (see backedUpWins). When given, these replace the raw first-line wins.
@@ -135,8 +137,10 @@ export function classify(ctx: MoveContext): Graded {
     return out('brilliant')
 
   if (isBest) {
-    // The best alternative: the engine's first line when the continuation proved the
-    // played move better than it, otherwise the second line.
+    // Great is measured against the best other line. For a proven-best move (not the engine's
+    // first line, but the continuation shows it better by PROVEN_BEST_MARGIN) that is the
+    // engine's first line; it can be great like any best move when the gap, the alternative's
+    // limit and the obviousness rules all pass. Otherwise the best other line is the second.
     const alt = provenBest ? best : ctx.before[1]
     const altWin = alt ? winPercent(alt.score, mover, mover) : undefined
     const mated = best !== undefined && 'mate' in best.score && best.score.mate < 0 && winBefore <= 50
@@ -147,7 +151,7 @@ export function classify(ctx: MoveContext): Graded {
       winBefore - altWin >= GREAT_GAP &&
       altWin < (forcesMate ? GREAT_MAX_SECOND_WIN_VS_MATE : GREAT_MAX_SECOND_WIN) &&
       !mated &&
-      !isObvious(ctx.fenBefore, played.uci, ctx.prevUci)
+      !isObvious(ctx.fenBefore, played.uci, ctx.prevUci, ctx.prevWasCapture)
     )
       return out('great')
     return out('best')

@@ -1,6 +1,6 @@
 import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
 import { explain } from '../coach/explain'
-import { backedUpWins } from '../grade/backup'
+import { backedUpWins, sideToMove } from '../grade/backup'
 import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
 import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
@@ -51,9 +51,6 @@ export const MIN_DEPTH = 10
 const emptyCounts = (): Record<Grade, number> =>
   Object.fromEntries(GRADES.map((g) => [g, 0])) as Record<Grade, number>
 
-function sideToMove(fen: string): Color {
-  return fen.split(' ')[1] === 'b' ? 'black' : 'white'
-}
 
 /**
  * White win% of a position from its own best line (or the result when the game is over),
@@ -96,8 +93,8 @@ function build(
   known: number,
   total: number,
   /**
-   * explanations by ply index, reused by later snapshots while the grade and best move
-   * stay the same (a later position can change an earlier grade, see backedUpWins)
+   * explanations by ply index, reused by later snapshots while the Graded values stay the
+   * same (a later position can change an earlier ply's values, see backedUpWins)
    */
   explanations: { key: string; text: string }[],
 ): GameReport {
@@ -135,12 +132,15 @@ function build(
       after: lines[i + 1] ?? [],
       prevGrade: prev,
       prevUci: i > 0 ? moves[i - 1]?.uci : undefined,
+      prevWasCapture: i > 0 ? (moves[i - 1]?.san.includes('x') ?? false) : undefined,
       values: { before: backed[i] ?? 50, after: 100 - (backed[i + 1] ?? 50) },
     }
     const g = classify(ctx)
     prev = g.grade
     counts[mover][g.grade]++
-    const key = `${g.grade} ${g.bestUci} ${Math.round(g.winLoss)}`
+    // Every Graded field explain() may read, so text from superseded values is never kept.
+    const r1 = (x: number) => x.toFixed(1)
+    const key = `${g.grade} ${g.bestUci} ${r1(g.winLoss)} ${r1(g.winBefore)} ${r1(g.winAfter)}`
     let cached = explanations[i]
     if (cached?.key !== key) {
       cached = { key, text: explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci)) }

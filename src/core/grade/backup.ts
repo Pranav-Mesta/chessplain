@@ -10,7 +10,7 @@ export interface Analysed {
   played?: string
 }
 
-const sideToMove = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'black' : 'white')
+export const sideToMove = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'black' : 'white')
 
 /** Side-to-move win% from the best line, or from the result when the game is over. */
 function raw(fen: string, lines: EngineLine[]): number {

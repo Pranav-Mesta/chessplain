@@ -188,8 +188,26 @@ describe('great', () => {
 
   it('a recapture on the square the opponent just captured on → best', () => {
     const fen = '4k3/8/4p3/3p4/4P3/8/8/4K3 w - - 0 1'
-    expect(classify(critical(fen, 'e4d5', { prevUci: 'c6d5' })).grade).toBe('best')
+    expect(classify(critical(fen, 'e4d5', { prevUci: 'c6d5', prevWasCapture: true })).grade).toBe('best')
     expect(classify(critical(fen, 'e4d5')).grade).toBe('great')
+  })
+
+  it('taking a piece that just moved there without capturing is not a recapture', () => {
+    const fen = '4k3/8/4p3/3p4/4P3/8/8/4K3 w - - 0 1'
+    expect(classify(critical(fen, 'e4d5', { prevUci: 'd7d5', prevWasCapture: false })).grade).toBe('great')
+  })
+
+  it('a proven-best move that was not the engine first line is great against that line, when the rules pass', () => {
+    // backed up 75% against the engine's first line at 50%: gap 25, alternative below 60%
+    const great = critical(QUIET, 'e1d2', { values: { before: 75, after: 75 } })
+    great.before[0] = line(1, { cp: cpFor(50) }, ['e2e4'])
+    const g = classify(great)
+    expect(g.bestUci).toBe('e1d2')
+    expect(g.grade).toBe('great')
+    // the engine's first line still wins comfortably (70%): best
+    const best = critical(QUIET, 'e1d2', { values: { before: 85, after: 85 } })
+    best.before[0] = line(1, { cp: cpFor(70) }, ['e2e4'])
+    expect(classify(best).grade).toBe('best')
   })
 
   it('taking a hanging piece (no recapture) → best', () => {

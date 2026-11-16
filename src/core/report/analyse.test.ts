@@ -9,6 +9,9 @@ import { analyseGame, type GameReport } from './analyse'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 import { gameAccuracy } from '../math/winchance'
+import { classify, type MoveContext } from '../grade/grade'
+import { explain } from '../coach/explain'
+import { playUci } from '../tree/tree'
 
 const tree = parsePgn(fixture('opera'))
 const plies = mainline(tree).length
@@ -340,6 +343,50 @@ describe('analyseGame', () => {
     const whiteMoves = Math.ceil(moves.length / 2)
     expect(estimateRating(r.accuracy.white, tc, whiteMoves)).not.toBe(estimateRating(rawWhite, tc, whiteMoves))
     expect(r.rating.white).toBe(estimateRating(rawWhite, tc, whiteMoves))
+  })
+
+  it('a final explanation is never left over from superseded values', async () => {
+    // 1.Nd2 blocks check and is taken. Until 2.Kxd2 is analysed, 1...Bxd2+ reads +2 for Black,
+    // so winAfter < 50 and the knight is not "given up"; backed up from 2.Kxd2 it is.
+    const t = parsePgn('[SetUp "1"]\n[FEN "4k3/8/8/8/1b6/5N2/8/4K2R w - - 0 1"]\n\n1. Nd2 Bxd2+ 2. Kxd2 *')
+    const moves = mainline(t)
+    const fens = [t.rootFen, ...moves.map((m) => m.fen)]
+    const scripted: EngineLine[][] = [
+      [{ multipv: 1, depth: 10, score: { cp: 300 }, pv: ['f3d2'] }],
+      [{ multipv: 1, depth: 10, score: { cp: 200 }, pv: ['b4d2', 'e1f1'] }],
+      [{ multipv: 1, depth: 10, score: { cp: 400 }, pv: ['e1d2'] }],
+      [{ multipv: 1, depth: 10, score: { cp: -400 }, pv: ['e8e7'] }],
+    ]
+    const e = new FakeEngine()
+    e.script = (_i, fen) => scripted[fens.indexOf(fen)]!
+    const id = moves[0]!.id
+    let early: { winAfter: number; explanation: string } | undefined
+    const r = await analyseGame(t, e, {
+      depth: 10,
+      gameKey: key(),
+      signal: new AbortController().signal,
+      onProgress: (rep, done) => {
+        const p = rep.plies[id]
+        if (done === 2 && p) early = { winAfter: p.winAfter, explanation: p.explanation }
+      },
+    })
+    const p = r.plies[id]!
+    expect(early!.winAfter).toBeLessThan(50)
+    expect(p.winAfter).toBeGreaterThan(50)
+    expect(p.grade).toBe('best')
+    const ctx: MoveContext = {
+      fenBefore: fens[0]!,
+      uci: moves[0]!.uci,
+      mover: 'white',
+      before: scripted[0]!,
+      after: scripted[1]!,
+      prevGrade: null,
+      values: { before: p.winBefore, after: p.winAfter },
+    }
+    const g = classify(ctx)
+    expect(g).toEqual({ grade: p.grade, winLoss: p.winLoss, winBefore: p.winBefore, winAfter: p.winAfter, bestUci: p.bestUci })
+    expect(p.explanation).toBe(explain(ctx, g, playUci(ctx.fenBefore, g.bestUci).san))
+    expect(p.explanation).not.toBe(early!.explanation)
   })
 
   it('a move the parent liked but the continuation refutes is graded as a loss', async () => {

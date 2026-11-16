@@ -21,11 +21,12 @@ const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, qu
  * An easy move to find, so never great:
  * - a promotion;
  * - a move out of check;
- * - a capture on the square the opponent's last move (`prevUci`) landed on: taking back;
+ * - a recapture: a capture on the square where the opponent's last move (`prevUci`)
+ *   itself captured (`prevWasCapture`);
  * - a free capture: the capturing piece cannot be taken back on that square, or the
  *   captured piece is worth more than the capturer.
  */
-export function isObvious(fenBefore: string, uci: string, prevUci?: string): boolean {
+export function isObvious(fenBefore: string, uci: string, prevUci?: string, prevWasCapture?: boolean): boolean {
   const pos = positionFromFen(fenBefore)
   const parsed = parseUci(uci)
   if (!pos || !parsed || !('from' in parsed)) return false
@@ -41,7 +42,7 @@ export function isObvious(fenBefore: string, uci: string, prevUci?: string): boo
   if (!captured || !mover) return false
 
   const prev = prevUci ? parseUci(prevUci) : undefined
-  if (prev && 'from' in prev && prev.to === move.to) return true
+  if (prevWasCapture && prev && 'from' in prev && prev.to === move.to) return true
 
   if (VALUE[captured] > VALUE[mover]) return true
   const after = pos.clone()
