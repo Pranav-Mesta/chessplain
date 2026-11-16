@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import table from './rating-table.json'
 import { estimateRating, estimateRatingWith, timeClassFromHeaders, type RatingTable } from './rating'
 
-const curve: [number, number][] = [[1000, 60], [1500, 70], [1600, 70], [2000, 90]]
-const small: RatingTable['tables'] = { bullet: curve, blitz: curve, rapid: curve, classical: curve }
+const line = { meanA: 75, meanR: 1500, slope: 40, minR: 800, maxR: 2400, n: 1000, r: 0.3 }
+const small: RatingTable['tables'] = { bullet: line, blitz: line, rapid: line, classical: line }
 
 describe('timeClassFromHeaders', () => {
   it('classifies by base + 40*inc', () => {
@@ -21,22 +21,27 @@ describe('timeClassFromHeaders', () => {
 })
 
 describe('estimateRatingWith', () => {
-  it('inverts the curve by linear interpolation', () => {
-    expect(estimateRatingWith(small, 65, 'blitz', 30)).toBe(1250)
-    expect(estimateRatingWith(small, 80, 'blitz', 30)).toBe(1800)
-  })
-  it('takes the midpoint of a flat segment', () => {
-    expect(estimateRatingWith(small, 70, 'blitz', 30)).toBe(1550)
+  it('applies the line exactly', () => {
+    expect(estimateRatingWith(small, 75, 'blitz', 30)).toBe(1500)
+    expect(estimateRatingWith(small, 80, 'blitz', 30)).toBe(1700)
+    expect(estimateRatingWith(small, 70, 'blitz', 30)).toBe(1300)
   })
   it('rounds to the nearest 50', () => {
-    expect(estimateRatingWith(small, 62.2, 'rapid', 30)).toBe(1100) // 1110
-    expect(estimateRatingWith(small, 61, 'rapid', 30)).toBe(1050)
+    expect(estimateRatingWith(small, 76.3, 'rapid', 30)).toBe(1550) // 1552
+    expect(estimateRatingWith(small, 76.8, 'rapid', 30)).toBe(1550) // 1572
+    expect(estimateRatingWith(small, 77, 'rapid', 30)).toBe(1600) // 1580
   })
-  it('clamps to the end rating bins', () => {
-    expect(estimateRatingWith(small, 10, 'bullet', 30)).toBe(1000)
-    expect(estimateRatingWith(small, 60, 'bullet', 30)).toBe(1000)
-    expect(estimateRatingWith(small, 90, 'bullet', 30)).toBe(2000)
-    expect(estimateRatingWith(small, 100, 'bullet', 30)).toBe(2000)
+  it('clamps at both ends', () => {
+    expect(estimateRatingWith(small, 0, 'bullet', 30)).toBe(800)
+    expect(estimateRatingWith(small, 100, 'bullet', 30)).toBe(2400)
+  })
+  it('is monotone in accuracy', () => {
+    let prev = -Infinity
+    for (let a = 0; a <= 100; a += 0.5) {
+      const r = estimateRatingWith(small, a, 'blitz', 30) as number
+      expect(r).toBeGreaterThanOrEqual(prev)
+      prev = r
+    }
   })
   it('returns null under 10 moves per side', () => {
     expect(estimateRatingWith(small, 70, 'blitz', 9)).toBeNull()
@@ -45,22 +50,18 @@ describe('estimateRatingWith', () => {
 })
 
 describe('real table', () => {
-  it('blitz accuracy spans the rating range', () => {
-    expect(estimateRating(95, 'blitz', 30) as number).toBeGreaterThanOrEqual(2000)
-    expect(estimateRating(60, 'blitz', 30) as number).toBeLessThanOrEqual(1300)
+  it('blitz 95 > 80 > 60 with a spread of 600 to 2000 Elo', () => {
+    const [a95, a80, a60] = [95, 80, 60].map((a) => estimateRating(a, 'blitz', 30) as number)
+    expect(a95).toBeGreaterThan(a80!)
+    expect(a80).toBeGreaterThan(a60!)
+    expect(a95! - a60!).toBeGreaterThanOrEqual(600)
+    expect(a95! - a60!).toBeLessThanOrEqual(2000)
   })
-  it('every curve has rating ascending and accuracy non-decreasing', () => {
-    for (const curve of Object.values(table.tables)) {
-      expect(curve.length).toBeGreaterThan(2)
-      for (let i = 1; i < curve.length; i++) {
-        expect(curve[i]![0]).toBeGreaterThan(curve[i - 1]![0]!)
-        expect(curve[i]![1]).toBeGreaterThanOrEqual(curve[i - 1]![1]!)
-      }
-    }
-  })
-  it('estimates rise with accuracy in every class', () => {
-    for (const tc of ['bullet', 'blitz', 'rapid', 'classical'] as const) {
-      expect(estimateRating(90, tc, 30) as number).toBeGreaterThan(estimateRating(70, tc, 30) as number)
+  it('every class has a positive slope, correlation and sane clamp', () => {
+    for (const l of Object.values(table.tables)) {
+      expect(l.slope).toBeGreaterThan(0)
+      expect(l.r).toBeGreaterThan(0)
+      expect(l.maxR).toBeGreaterThan(l.minR)
     }
   })
   it('records its source', () => {
@@ -68,4 +69,3 @@ describe('real table', () => {
     expect(table.source).toContain('database.lichess.org')
   })
 })
-

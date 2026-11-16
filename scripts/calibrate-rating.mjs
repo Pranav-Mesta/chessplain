@@ -1,4 +1,4 @@
-// Calibrates rating -> accuracy curves from the Lichess open database (CC0).
+// Calibrates a rating-from-accuracy line per time class (reduced major axis) from the Lichess open database (CC0).
 // Streams a monthly .pgn.zst over HTTP, decodes it on the fly with fzstd and
 // aborts the request once enough eval-annotated games are collected.
 // The server throttles each connection to tens of KB/s, so several months are
@@ -22,12 +22,7 @@ const out = new URL('../src/core/report/rating-table.json', import.meta.url)
 
 const cacheUrl = new URL('../.cache/rating-samples.json', import.meta.url)
 
-const BIN = 100 // rating points per bin
-const MIN_SAMPLES = 50
-// a class with fewer than MIN_BINS usable bins falls back to wider bins and a lower floor
-const MIN_BINS = 6
-const SPARSE_BIN = 200
-const SPARSE_MIN_SAMPLES = 15
+const MIN_CLASS_SAMPLES = 2000 // under this a class borrows the pooled slope and clamp
 // Lichess omits the eval of the starting position; cp 15 is about 51% for white.
 const ROOT_CP = 15
 
@@ -92,44 +87,27 @@ function handleGame(headers, movetext) {
   return true
 }
 
-/** Pool adjacent violators: weighted isotonic (non-decreasing) regression. */
-function isotonic(points) {
-  const blocks = []
-  for (const p of points) {
-    blocks.push({ v: p.v, w: p.w, n: 1 })
-    while (blocks.length > 1 && blocks[blocks.length - 2].v > blocks[blocks.length - 1].v) {
-      const b = blocks.pop()
-      const a = blocks.pop()
-      blocks.push({ v: (a.v * a.w + b.v * b.w) / (a.w + b.w), w: a.w + b.w, n: a.n + b.n })
-    }
+/** Mean, standard deviation and Pearson correlation of accuracy (x) and rating (y). */
+function stats(pairs) {
+  const n = pairs.length
+  const meanA = pairs.reduce((s, p) => s + p[0], 0) / n
+  const meanR = pairs.reduce((s, p) => s + p[1], 0) / n
+  let saa = 0
+  let srr = 0
+  let sar = 0
+  for (const [a, r] of pairs) {
+    saa += (a - meanA) ** 2
+    srr += (r - meanR) ** 2
+    sar += (a - meanA) * (r - meanR)
   }
-  return blocks.flatMap((b) => Array(b.n).fill(b.v))
+  return { n, meanA, meanR, sdA: Math.sqrt(saa / n), sdR: Math.sqrt(srr / n), r: sar / Math.sqrt(saa * srr) }
 }
 
-function median(xs) {
-  const s = [...xs].sort((a, b) => a - b)
-  const mid = s.length >> 1
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+function percentile(sorted, p) {
+  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
 }
 
-/**
- * Rating bins of `bin` points; per bin the median accuracy. Result is
- * [binCentreRating, accuracy][] with accuracy forced non-decreasing (weighted PAV).
- */
-function buildCurve(pairs, bin, minSamples) {
-  const bins = new Map()
-  for (const [acc, rating] of pairs) {
-    const k = Math.floor(rating / bin)
-    if (!bins.has(k)) bins.set(k, [])
-    bins.get(k).push(acc)
-  }
-  const kept = [...bins.entries()]
-    .filter(([, a]) => a.length >= minSamples)
-    .sort((x, y) => x[0] - y[0])
-    .map(([k, a]) => ({ rating: k * bin + bin / 2, v: median(a), w: a.length }))
-  const fitted = isotonic(kept)
-  return kept.map((p, i) => [p.rating, Math.round(fitted[i] * 100) / 100])
-}
+const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d
 
 async function streamMonth(month, quota) {
   const url = urlOf(month)
@@ -207,15 +185,37 @@ async function download() {
 
 function fit() {
   const tables = {}
-  const sparse = []
+  const pooled = Object.values(samples).flat()
+  const pooledStats = stats(pooled)
+  const pooledRatings = pooled.map((p) => p[1]).sort((x, y) => x - y)
+  const pooledLine = {
+    slope: pooledStats.sdR / pooledStats.sdA,
+    minR: percentile(pooledRatings, 0.01),
+    maxR: percentile(pooledRatings, 0.99),
+  }
+  const pooledFallback = []
   for (const [tc, pairs] of Object.entries(samples)) {
-    tables[tc] = buildCurve(pairs, BIN, MIN_SAMPLES)
-    if (tables[tc].length < MIN_BINS) {
-      // sparse class (classical is rare among eval-annotated games): wider bins, lower floor
-      tables[tc] = buildCurve(pairs, SPARSE_BIN, SPARSE_MIN_SAMPLES)
-      sparse.push(tc)
+    const st = stats(pairs)
+    if (!(st.r > 0)) throw new Error(`${tc}: accuracy and rating are not positively correlated (r = ${st.r})`)
+    const ratings = pairs.map((p) => p[1]).sort((x, y) => x - y)
+    let slope = st.sdR / st.sdA
+    let minR = percentile(ratings, 0.01)
+    let maxR = percentile(ratings, 0.99)
+    if (st.n < MIN_CLASS_SAMPLES) {
+      // sparse class (classical is rare among eval-annotated games): pooled slope and clamp, own means
+      ;({ slope, minR, maxR } = pooledLine)
+      pooledFallback.push(tc)
     }
-    console.log(`${tc}: ${pairs.length} samples, ${tables[tc].length} bins`)
+    tables[tc] = {
+      meanA: round(st.meanA, 3),
+      meanR: round(st.meanR, 1),
+      slope: round(slope, 3),
+      minR,
+      maxR,
+      n: st.n,
+      r: round(st.r, 3),
+    }
+    console.log(`${tc}: ${JSON.stringify(tables[tc])}`)
   }
   const json = {
     source: 'https://database.lichess.org/standard/lichess_db_standard_rated_YYYY-MM.pgn.zst',
@@ -223,8 +223,9 @@ function fit() {
     months,
     games: qualifying,
     method:
-      'per player: game Elo in 100-point bins (bin centre), median gameAccuracy per bin, bins under 50 samples dropped (sparseClasses: 200-point bins, 15 samples), weighted isotonic regression (pool adjacent violators) for a non-decreasing accuracy-vs-rating curve; tables are [rating, accuracy][] and runtime inverts them',
-    sparseClasses: sparse,
+      'per time class, reduced major axis line through (meanA, meanR) with slope sd(rating) / sd(accuracy) over per-player samples; rating = meanR + slope * (accuracy - meanA), clamped to the 1st and 99th percentile of observed ratings',
+    pooledFallback,
+    pooledFallbackNote: `classes under ${MIN_CLASS_SAMPLES} samples use the pooled all-class slope and clamp with their own means`,
     tables,
   }
   writeFileSync(out, JSON.stringify(json) + '\n')
