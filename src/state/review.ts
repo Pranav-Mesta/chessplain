@@ -8,6 +8,7 @@ import {
   addMove,
   deleteLine as deleteLineFrom,
   mainline,
+  mergeUserLines,
   nav,
   type GameTree,
   type NodeId,
@@ -313,7 +314,8 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
         cached = takeUnsaved(gameKey(source)) ?? cached
         // Side lines are only valid for the exact same game.
         // ...and only if nothing (a play(), say) changed the tree while the read was pending.
-        if (cached && get().tree === tree && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: cached })
+        // The loaded game's own variations stay; the saved user lines join them.
+        if (cached && get().tree === tree && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: mergeUserLines(tree, cached) })
         refreshLive()
       },
 

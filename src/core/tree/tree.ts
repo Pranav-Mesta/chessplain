@@ -149,6 +149,31 @@ export function addMove(tree: GameTree, at: NodeId, uci: string): { tree: GameTr
   }
 }
 
+/**
+ * `base` plus the user-added lines of `saved` (same game, by node id), each after its parent's
+ * own children. `base`'s own variations stay; returns `base` itself when there is nothing to add.
+ */
+export function mergeUserLines(base: GameTree, saved: GameTree): GameTree {
+  let nodes: Record<NodeId, MoveNode> | null = null
+  const queue: NodeId[] = [ROOT]
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    for (const c of saved.nodes[id]?.children ?? []) {
+      const node = saved.nodes[c]
+      if (!node) continue
+      queue.push(c)
+      const have = (nodes ?? base.nodes)[c]
+      if (have || !node.userAdded) continue
+      const parent = (nodes ?? base.nodes)[id]
+      if (!parent) continue
+      nodes ??= { ...base.nodes }
+      nodes[id] = { ...parent, children: [...parent.children, c] }
+      nodes[c] = { ...node, children: [] }
+    }
+  }
+  return nodes ? { ...base, nodes } : base
+}
+
 /** Removes a user-added node and all descendants. Anything else returns the tree unchanged. */
 export function deleteLine(tree: GameTree, id: NodeId): GameTree {
   const node = tree.nodes[id]
