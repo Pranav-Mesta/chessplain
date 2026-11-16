@@ -205,6 +205,23 @@ Each mainline position is analysed once (its `after` lines are the next position
   - Slow test with the node engine at depth 14, Opera Game: White accuracy > Black accuracy. `15.Bxd7+` is not `mistake`/`blunder`. `17.Rd8#` is `best`.
 - [ ] **Step 2–4:** FAIL → implement (`idb`, DB `chessplain`, stores `reports`, `lines`) → PASS. Commit `feat(core): game report pipeline with resumable cache`.
 
+### Task 7a: Game rating estimate
+
+**Files:** Create `scripts/calibrate-rating.mjs`, `src/core/report/rating-table.json` (generated, committed), `src/core/report/rating.ts`; Test `src/core/report/rating.test.ts`. Modify `src/core/report/analyse.ts` (GameReport gains `rating: { white: number | null; black: number | null }`).
+
+**Interfaces:** Produces `type TimeClass = 'bullet'|'blitz'|'rapid'|'classical'`, `timeClassFromHeaders(headers: Record<string,string>): TimeClass` (TimeControl `base+inc` → estimated duration `base + 40*inc`: <180 bullet, <480 blitz, <1500 rapid, else classical; missing → rapid), `estimateRating(accuracy: number, timeClass: TimeClass, movesBySide: number): number | null` (null when movesBySide < 10; rounded to nearest 50; clamped to the table's range).
+
+- [ ] **Step 1:** The script streams one recent monthly standard file from database.lichess.org (`.pgn.zst`, decoded with a streaming zstd decoder pinned as a devDependency). It keeps only games with `[%eval]` on every move and a time control. It stops after 40,000 qualifying games. For each player it computes `gameAccuracy` from the evals using `winPercent`, then buckets accuracy into 2-point bins per time class and records the median rating per bin. It drops bins with fewer than 50 samples and forces the curve to be monotone non-decreasing. The output is `{ source, games, tables: { [tc]: [accuracy, rating][] } }`. Add `npm run build:rating`. Record the source month and count in AGENTS.md (CC0 attribution).
+- [ ] **Step 2: Failing tests** (against a small fixed table injected for the unit tests, plus one sanity test on the real table):
+  - Interpolation between bins.
+  - Clamping at both ends.
+  - Rounding to the nearest 50.
+  - `movesBySide` 9 → null.
+  - `timeClassFromHeaders({TimeControl:'180+2'})` → blitz, `'600+0'` → rapid, `'60+0'` → bullet, and missing → rapid.
+  - Real table: blitz accuracy 95 gives a higher estimate than accuracy 70, and every curve is monotone.
+- [ ] **Step 3:** Implement. `analyseGame` fills `report.rating` once `complete`.
+- [ ] **Step 4:** PASS (`npm test`, `npx tsc -b`). Commit `feat(core): game rating estimate calibrated on lichess data`.
+
 ### Task 8: Data clients and input detection
 
 **Files:** Create `src/core/data/{types,detect,chesscom,lichess}.ts`; Tests alongside; Fixtures `tests/fixtures/api/`.
@@ -343,7 +360,7 @@ The board renders immediately, and `startAnalysis` runs on mount (when the repor
   - Drag a different move at ply 6 → a side line appears and the mainline is unchanged. ArrowLeft and ArrowRight walk the side line. "Back to game" returns. Delete removes it.
   - Promotion drag → the picker appears, and choosing a knight records `=N`.
   - Reload while in a side line → the same position and the side line are still present.
-  - When the report completes: the Report tab shows accuracy for both sides and the grade-count table, the coach line text for `15.Bxd7+` contains `sacrific`, and `n` jumps to the first key moment.
+  - When the report completes: the Report tab shows accuracy and game rating for both sides (the real rating sits beside the estimate when the game has one) and the grade-count table, the coach line text for `15.Bxd7+` contains `sacrific`, and `n` jumps to the first key moment.
   - Clicking the eval graph jumps.
   - Share report copies a URL that reopens on the same position.
   - Navigating with Back mid-analysis leaves the page with one Back press, and no console errors appear.

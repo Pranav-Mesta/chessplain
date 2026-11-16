@@ -119,6 +119,15 @@ Username not found, no games, private/unavailable game, rate limited (retry with
 
 - The owner (Pranav) approves the art direction and mockups before any UI code. Plan phases accordingly: engine, move tree, grading, data clients and tests first; UI after mockup approval.
 
+## Game rating (added 2026-11-16 at owner's request)
+
+After a review, the Report tab shows each player's **game rating**, an estimate of the rating that player performed at in this game, like Chess.com's review. Chess.com's formula is private, so Chessplain uses its own estimate, calibrated on real data:
+
+- **Calibration (offline, build time):** stream eval-annotated standard games from the Lichess open database (CC0, database.lichess.org). Compute each player's accuracy with our own `gameAccuracy`, then fit rating against accuracy per time class (bullet, blitz, rapid, classical). The fit is a monotone curve of median rating per accuracy bucket, stored as a small JSON table with the source month and sample size recorded.
+- **Runtime:** `estimateRating(accuracy, timeClass)` interpolates the table. Games with fewer than 10 moves per side show no estimate. For pasted PGNs with no time control, rapid is the default.
+- It shows for every reviewed game. When the PGN or site has the player's real rating, it sits beside the estimate.
+- Known limit: accuracy predicts rating only loosely. Ours, like Chess.com's, is a single-game performance estimate and is shown as a rounded number (nearest 50).
+
 ## Coach explanations
 
 Observed on chessitup (2026-11-16, Opera Game): a "BETA" line above the board gives one sentence per move, built from templates. The pattern is grade phrase + what the move does + the better move when it isn't best. Examples of the kinds of output:
