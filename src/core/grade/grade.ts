@@ -45,6 +45,7 @@ export function gradeForLoss(loss: number): Grade {
   return 'blunder'
 }
 
+// Already winning by more than this, a sacrifice is not brilliant (so 16.Qb8+ with mate in 2 is great).
 const BRILLIANT_MAX_WIN_BEFORE = 97
 const GREAT_GAP = 10
 const MISS_MIN_LOSS = 5
@@ -79,13 +80,15 @@ export function classify(ctx: MoveContext): Graded {
     ? winPercent(afterLine.score, mover, opponent)
     : terminalWin(played.fen, winBeforeRaw ?? 50)
   const winBefore = winBeforeRaw ?? winAfter
-  const winLoss = Math.max(0, winBefore - winAfter)
+  const isBest = played.uci === bestUci
+  // Engine noise between the two searches must never penalise the engine's own top move.
+  const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
   const out = (grade: Grade): Graded => ({ grade, winLoss, winBefore, winAfter, bestUci })
 
   if (isBook(played.fen)) return out('book')
 
-  const isBest = played.uci === bestUci
-  // The only legal move, or checkmate, is best by definition: never great or brilliant.
+  // The only legal move, or checkmate, is best by definition: never great or brilliant
+  // (otherwise mate in 1 against a losing second line, like 17.Rd8#, would be great).
   if (legalMoveCount(ctx.fenBefore) === 1 || positionFromFen(played.fen)?.isCheckmate()) return out('best')
 
   if (

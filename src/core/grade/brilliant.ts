@@ -9,6 +9,7 @@
  *
  * The evaluation-based parts of WintrChess's candidate check (not losing, not
  * already completely winning) live in classify(); this file is the board logic.
+ * Chessplain addition: tradedAtOnce() drops same-square recapture trades seen in the PV.
  */
 import type { Position } from 'chessops/chess'
 import type { Color, NormalMove, Role, Square } from 'chessops/types'

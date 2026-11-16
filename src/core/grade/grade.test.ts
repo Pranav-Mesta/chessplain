@@ -69,6 +69,14 @@ describe('classify', () => {
     expect(g.bestUci).toBe('e2e4')
   })
 
+  it('best move with a noisy after-eval → best, winLoss 0, raw wins kept', () => {
+    const g = classify(quiet('e2e4', 27))
+    expect(g.grade).toBe('best')
+    expect(g.winLoss).toBe(0)
+    expect(g.winBefore).toBeCloseTo(60, 6)
+    expect(g.winAfter).toBeCloseTo(33, 6)
+  })
+
   it('best move with a 12% gap to the second line → great', () => {
     expect(classify(quiet('e2e4', 0, { bestWin: 70, secondWin: 58 })).grade).toBe('great')
   })
