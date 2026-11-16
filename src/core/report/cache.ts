@@ -1,0 +1,38 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { GameTree } from '../tree/tree'
+import type { GameReport } from './analyse'
+
+interface ChessplainDB extends DBSchema {
+  reports: { key: string; value: GameReport }
+  lines: { key: string; value: GameTree }
+}
+
+let dbPromise: Promise<IDBPDatabase<ChessplainDB>> | undefined
+
+function db() {
+  dbPromise ??= openDB<ChessplainDB>('chessplain', 1, {
+    upgrade(d) {
+      d.createObjectStore('reports')
+      d.createObjectStore('lines')
+    },
+  })
+  return dbPromise
+}
+
+const reportKey = (gameKey: string, depth: number) => `${gameKey}@${depth}`
+
+export const cache = {
+  async get(gameKey: string, depth: number): Promise<GameReport | undefined> {
+    return (await db()).get('reports', reportKey(gameKey, depth))
+  },
+  async put(r: GameReport): Promise<void> {
+    await (await db()).put('reports', r, reportKey(r.gameKey, r.depth))
+  },
+  /** User side lines for a game. */
+  async getLines(gameKey: string): Promise<GameTree | undefined> {
+    return (await db()).get('lines', gameKey)
+  },
+  async putLines(gameKey: string, tree: GameTree): Promise<void> {
+    await (await db()).put('lines', tree, gameKey)
+  },
+}
