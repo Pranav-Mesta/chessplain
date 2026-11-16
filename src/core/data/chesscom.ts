@@ -32,6 +32,20 @@ function resultOf(g: RawGame, headerResult: string | undefined): GameResult {
   return h ?? '*'
 }
 
+/** Readable opening name from the ECOUrl slug (move sequence cut), else the ECO code. */
+export function openingFrom(headers: Record<string, string>): string | undefined {
+  const m = /\/openings\/([^/?#]+)/.exec(headers['ECOUrl'] ?? '')
+  if (m) {
+    const words: string[] = []
+    for (const t of m[1]!.split('-')) {
+      if (/\d+\./.test(t) || t.startsWith('...')) break
+      words.push(t)
+    }
+    if (words.length > 0) return words.join(' ')
+  }
+  return headers['ECO'] || undefined
+}
+
 function toSummary(g: RawGame): GameSummary {
   const pgn = g.pgn ?? ''
   const headers = pgnHeaders(pgn)
@@ -39,6 +53,7 @@ function toSummary(g: RawGame): GameSummary {
   const timeClass =
     tc === 'bullet' || tc === 'blitz' || tc === 'rapid' || tc === 'daily' ? tc : timeClassFromHeaders(headers)
   const side = (s: RawSide) => (s.rating === undefined ? { name: s.username } : { name: s.username, rating: s.rating })
+  const opening = openingFrom(headers)
   return {
     site: 'chesscom',
     id: /(\d+)\/?$/.exec(g.url.split(/[?#]/)[0]!)?.[1] ?? g.url,
@@ -49,6 +64,7 @@ function toSummary(g: RawGame): GameSummary {
     timeClass,
     variant: !g.rules || g.rules === 'chess' ? 'standard' : g.rules,
     endTime: (g.end_time ?? 0) * 1000,
+    ...(opening ? { opening } : {}),
     hasMoves: pgnHasMoves(pgn),
     pgn,
   }

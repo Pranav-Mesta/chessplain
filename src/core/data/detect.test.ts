@@ -40,4 +40,16 @@ describe('detect', () => {
     expect(detect('1. e4 e5 2. Nf3').kind).toBe('pgn')
     expect(detect('  1.e4 e5')).toEqual({ kind: 'pgn', text: '1.e4 e5' })
   })
+  it('ignores lichess non-game paths', () => {
+    for (const u of ['https://lichess.org/analysis', 'lichess.org/practice', 'https://lichess.org/training/x', 'lichess.org/tv']) {
+      expect(detect(u).kind).not.toBe('lichessGame')
+    }
+  })
+  it('more pgn shapes', () => {
+    expect(detect('{ a comment } 1. e4').kind).toBe('pgn')
+    expect(detect('; note\n1. e4').kind).toBe('pgn')
+    expect(detect('%escape').kind).toBe('pgn')
+    expect(detect('e4 e5 Nf3').kind).toBe('pgn')
+    expect(detect('e4').kind).toBe('username')
+  })
 })

@@ -3,6 +3,7 @@ import { asResult, pgnHeaders } from './pgnutil'
 import type { GameResult, GameSummary, Player } from './types'
 
 const BASE = 'https://lichess.org'
+const PAGE = 50
 
 interface RawSide {
   user?: { name: string }
@@ -15,6 +16,7 @@ interface RawGame {
   speed?: string
   createdAt: number
   lastMoveAt?: number
+  status?: string
   winner?: 'white' | 'black'
   players: { white: RawSide; black: RawSide }
   opening?: { name?: string }
@@ -46,7 +48,9 @@ function timeClassOf(speed: string | undefined): GameSummary['timeClass'] {
 function toSummary(g: RawGame): GameSummary {
   const pgn = g.pgn ?? ''
   const fromPgn = asResult(pgnHeaders(pgn)['Result'])
-  const result: GameResult = fromPgn ?? (g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '1/2-1/2')
+  const result: GameResult =
+    fromPgn ??
+    (g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : g.status === 'draw' || g.status === 'stalemate' ? '1/2-1/2' : '*')
   const s: GameSummary = {
     site: 'lichess',
     id: g.id,
@@ -70,7 +74,7 @@ export async function listGames(
   until?: number,
 ): Promise<{ games: GameSummary[]; next?: number }> {
   const u = normaliseUsername(username)
-  const q = `max=50${until === undefined ? '' : `&until=${until}`}&pgnInJson=true&opening=true&clocks=false&evals=false`
+  const q = `max=${PAGE}${until === undefined ? '' : `&until=${until}`}&pgnInJson=true&opening=true&clocks=false&evals=false`
   const text = await getText(`${BASE}/api/games/user/${u}?${q}`, 'application/x-ndjson')
   const raw: RawGame[] = []
   for (const line of text.split('\n')) {
@@ -83,7 +87,7 @@ export async function listGames(
   }
   if (raw.length === 0) return { games: [] }
   const oldest = Math.min(...raw.map((g) => g.createdAt))
-  return { games: raw.map(toSummary), next: oldest - 1 }
+  return { games: raw.map(toSummary), ...(raw.length >= PAGE ? { next: oldest - 1 } : {}) }
 }
 
 export async function getGame(id: string): Promise<GameSummary> {

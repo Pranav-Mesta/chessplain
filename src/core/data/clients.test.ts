@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as chesscom from './chesscom'
+import { openingFrom } from './chesscom'
 import * as lichess from './lichess'
 import { setFetch } from './http'
 import { DataError } from './types'
@@ -77,6 +78,17 @@ describe('chesscom.listGames', () => {
   })
 })
 
+describe('chesscom opening', () => {
+  it('derives from ECOUrl and falls back to ECO', async () => {
+    fake({ [`${API}/archives`]: json(`{"archives":["${API}/2026/10"]}`), [`${API}/2026/10`]: json(fx('chesscom-2026-10.json')) })
+    const names = (await chesscom.listGames('hikaru')).games.map((g) => g.opening)
+    expect(names.sort()).toEqual(['Caro Kann Defense Two Knights Attack', 'Sicilian Defense Chekhover Variation', 'Vienna Game Max Lange Defense'])
+    expect(openingFrom({ ECO: 'C25' })).toBe('C25')
+    expect(openingFrom({})).toBeUndefined()
+    expect(openingFrom({ ECOUrl: 'https://www.chess.com/openings/Kings-Indian-Defense-8.d5-Nb8' })).toBe('Kings Indian Defense')
+  })
+})
+
 describe('chesscom.findGame', () => {
   it('finds a game by id', async () => {
     const raw = JSON.parse(fx('chesscom-2026-10.json')).games[1]
@@ -142,7 +154,23 @@ describe('lichess', () => {
     expect(r.games[0]!.white).toEqual({ name: 'penguingim1', rating: 2808 })
     expect(r.games[1]!.result).toBe('0-1')
     expect(r.games[0]!.endTime).toBe(1791403169837)
-    expect(r.next).toBe(1791402518275 - 1)
+    expect(r.next).toBeUndefined()
+  })
+  it('sets next to oldest createdAt - 1 on a full page of 50', async () => {
+    const one = JSON.parse(fx('lichess-game.json'))
+    const lines = Array.from({ length: 50 }, (_, i) => JSON.stringify({ ...one, id: `g${i}`, createdAt: 1000 - i }))
+    fake({ [`${LI}&pgnInJson=true&opening=true&clocks=false&evals=false`]: json(lines.join('\n')) })
+    expect((await lichess.listGames('penguingim1')).next).toBe(951 - 1)
+  })
+  it('uses * without result or winner unless drawn', async () => {
+    const one = JSON.parse(fx('lichess-game.json'))
+    const base = { ...one, pgn: '', winner: undefined }
+    fake({
+      'https://lichess.org/game/export/aaaaaaaa?pgnInJson=true&opening=true': json(JSON.stringify({ ...base, status: 'started' })),
+      'https://lichess.org/game/export/bbbbbbbb?pgnInJson=true&opening=true': json(JSON.stringify({ ...base, status: 'stalemate' })),
+    })
+    expect((await lichess.getGame('aaaaaaaa')).result).toBe('*')
+    expect((await lichess.getGame('bbbbbbbb')).result).toBe('1/2-1/2')
   })
   it('passes until and returns no next on an empty page', async () => {
     const calls = fake({ [`${LI}&until=5&pgnInJson=true&opening=true&clocks=false&evals=false`]: json('') })
