@@ -32,7 +32,7 @@ function stdDev(xs: number[]): number {
 export function gameAccuracy(winsWhitePov: number[], color: Color): number {
   const n = winsWhitePov.length
   if (n < 2) return 100
-  const windowSize = Math.min(n, Math.round(clamp(n / 10, 2, 8)))
+  const windowSize = Math.min(n, clamp(Math.floor(n / 10), 2, 8))
   const start = color === 'white' ? 0 : 1
 
   const accs: number[] = []
@@ -40,7 +40,8 @@ export function gameAccuracy(winsWhitePov: number[], color: Color): number {
   for (let i = start; i < n - 1; i += 2) {
     const pov = (w: number) => (color === 'white' ? w : 100 - w)
     accs.push(moveAccuracy(pov(winsWhitePov[i]), pov(winsWhitePov[i + 1])))
-    const from = clamp(i - Math.floor(windowSize / 2), 0, n - windowSize)
+    // window k starts at max(0, k - (ws - 2)): leading windows repeat the first ws positions
+    const from = Math.max(0, i - (windowSize - 2))
     const sd = stdDev(winsWhitePov.slice(from, from + windowSize))
     weights.push(clamp(sd, 0.5, 12))
   }
