@@ -39,11 +39,13 @@ describe.skipIf(!process.env.SLOW)('report for the Opera Game', () => {
       expect(BAD).not.toContain(grade('Rxd7'))
       expect(['brilliant', 'great']).toContain(grade('Qb8+'))
       expect(grade('Rd8#')).toBe('best')
-      // recaptures are never great; White's other great moves are the engine's only good move
-      // with the next line at 60–69% (7.Qb3, 12.O-O-O, 14.Rd1, depending on depth)
+      // the graph uses the backed-up values too: no dip after 15.Bxd7+ (positions 28 → 29)
+      expect(moves[28]!.san).toBe('Bxd7+')
+      expect(r.evals[29]!).toBeGreaterThanOrEqual(r.evals[28]! - 0.5)
+      // recaptures are never great, and great stays rare
       expect(grade('Bxb5+')).not.toBe('great')
       expect(grade('Nxd7')).not.toBe('great')
-      expect(r.counts.white.great).toBeLessThanOrEqual(4)
+      expect(r.counts.white.great).toBeLessThanOrEqual(2)
       expect(r.counts.black.great).toBe(0)
     } finally {
       engine.dispose()

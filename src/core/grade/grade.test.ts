@@ -162,8 +162,8 @@ describe('great', () => {
     expect(classify(critical(QUIET, 'e2e4')).grade).toBe('great')
   })
 
-  it('the second line still wins comfortably (≥ 70%) → best', () => {
-    const ctx = critical(QUIET, 'e2e4', {}, 70)
+  it('the second line still wins comfortably (≥ 60%) → best', () => {
+    const ctx = critical(QUIET, 'e2e4', {}, 60)
     ctx.before[0] = line(1, { cp: cpFor(85) }, ['e2e4'])
     expect(classify(ctx).grade).toBe('best')
   })
@@ -234,6 +234,20 @@ describe('classify with backed-up values', () => {
     expect(g.grade).toBe('best')
     expect(g.winLoss).toBe(0)
     expect(g.bestUci).toBe(moves[28]!.uci)
+  })
+
+  it("the engine's first choice that the continuation refutes → graded by the loss to the next line", () => {
+    // best e2e4 (60%), second e2e3 (58%); backed up, e2e4 is only worth 45%
+    const g = classify({ ...quiet('e2e4', 0, { secondWin: 58 }), values: { before: 58, after: 45 } })
+    expect(g.bestUci).toBe('e2e3')
+    expect(g.winLoss).toBeCloseTo(13, 6)
+    expect(g.grade).toBe('mistake')
+  })
+
+  it("noise below the next line's margin never penalises the engine's first choice", () => {
+    const g = classify({ ...quiet('e2e4', 0, { secondWin: 58 }), values: { before: 58, after: 56 } })
+    expect(g.grade).toBe('best')
+    expect(g.winLoss).toBe(0)
   })
 
   it('a non-best move is graded by the backed-up values', () => {

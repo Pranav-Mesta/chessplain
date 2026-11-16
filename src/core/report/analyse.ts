@@ -2,7 +2,7 @@ import { EngineError, type EngineClient, type EngineLine } from '../engine/engin
 import { explain } from '../coach/explain'
 import { backedUpWins } from '../grade/backup'
 import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
-import { gameAccuracy, winPercent, type Color } from '../math/winchance'
+import { gameAccuracy, type Color } from '../math/winchance'
 import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
@@ -55,16 +55,6 @@ function sideToMove(fen: string): Color {
   return fen.split(' ')[1] === 'b' ? 'black' : 'white'
 }
 
-/** White win% of a position: its best line, or the result when the game is over. */
-function whiteWin(fen: string, lines: EngineLine[]): number {
-  const stm = sideToMove(fen)
-  const best = lines[0]
-  if (best) return winPercent(best.score, 'white', stm)
-  const pos = positionFromFen(fen)
-  if (pos?.isCheckmate()) return stm === 'white' ? 0 : 100
-  return 50
-}
-
 /** gameAccuracy treats even indices as white's moves; mirror the evals when black moves first. */
 function accuracyOf(evals: number[], first: Color): { white: number; black: number } {
   if (first === 'white') return { white: gameAccuracy(evals, 'white'), black: gameAccuracy(evals, 'black') }
@@ -103,8 +93,9 @@ function build(
   const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
   const plies: Record<NodeId, PlyReport> = {}
   const counts = { white: emptyCounts(), black: emptyCounts() }
-  const evals: number[] = fens.map((fen, i) => (i < known ? whiteWin(fen, lines[i] ?? []) : 50))
-  // Grades compare like with like: each move's value is backed up from the game's continuation.
+  // One set of values for grades, the graph, accuracy and rating: each position's value backed
+  // up from the game's continuation (see backedUpWins). While the report is partial, only the
+  // analysed prefix is used, so a position analysed later may still revise earlier evals and grades.
   const backed = backedUpWins(
     fens.slice(0, known).map((fen, i) => ({
       fen,
@@ -112,6 +103,12 @@ function build(
       played: i + 1 < known ? moves[i]?.uci : undefined,
     })),
   )
+
+  const evals: number[] = fens.map((fen, i) => {
+    const v = backed[i]
+    if (i >= known || v === undefined) return 50
+    return sideToMove(fen) === 'white' ? v : 100 - v
+  })
 
   let prev: Grade | null = null
   for (let i = 0; i + 1 < known; i++) {
@@ -205,6 +202,7 @@ export async function analyseGame(
       if (lines[known] === undefined) {
         if (isTerminal(fen)) lines[known] = []
         else {
+          // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
           const result = await engine.analyse(fen, { depth: opts.depth, multipv: 2 })
           if (opts.signal.aborted) break // a stopped search is not a finished one
           if (result.length === 0) throw new EngineError('engine returned no lines')

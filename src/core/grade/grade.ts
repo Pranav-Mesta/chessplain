@@ -57,13 +57,15 @@ export function gradeForLoss(loss: number): Grade {
 const BRILLIANT_MAX_WIN_BEFORE = 97
 const GREAT_GAP = 10
 // The second line leaving the mover at least this well off means the move was not critical.
-const GREAT_MAX_SECOND_WIN = 70
+const GREAT_MAX_SECOND_WIN = 60
 // ...unless the move forces mate and the second line does not: then only a second line that is
 // completely winning (WintrChess's 700 centipawns, about 93%) makes finding the mate uncritical.
 const GREAT_MAX_SECOND_WIN_VS_MATE = 93
 const MISS_MIN_LOSS = 5
-// A move the engine did not rank first counts as best only when the game's continuation
-// shows it beating the engine's first line by more than noise (the excellent band).
+// With backed-up values, best changes hands only by more than noise (the excellent band):
+// a move the engine did not rank first is best when the game's continuation shows it beating
+// the engine's first line by this much, and the engine's first choice stops being best when
+// the continuation shows another line beating it by this much.
 const PROVEN_BEST_MARGIN = 3
 
 function legalMoveCount(fen: string): number {
@@ -102,7 +104,17 @@ export function classify(ctx: MoveContext): Graded {
     ctx.values !== undefined &&
     played.uci !== engineBestUci &&
     winAfter >= (winBeforeRaw ?? 100) + PROVEN_BEST_MARGIN
-  const bestUci = provenBest ? played.uci : engineBestUci
+  // The engine's first choice, played, but refuted by the continuation: the best other line wins.
+  let refutedBy: EngineLine | undefined
+  if (ctx.values !== undefined && played.uci === engineBestUci) {
+    for (const l of ctx.before.slice(1)) {
+      if (l.pv[0] === played.uci) continue
+      const w = winPercent(l.score, mover, mover)
+      if (w >= winAfter + PROVEN_BEST_MARGIN && (!refutedBy || w > winPercent(refutedBy.score, mover, mover)))
+        refutedBy = l
+    }
+  }
+  const bestUci = provenBest ? played.uci : (refutedBy?.pv[0] ?? engineBestUci)
   const isBest = played.uci === bestUci
   // Engine noise between the two searches must never penalise the engine's own top move.
   const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)

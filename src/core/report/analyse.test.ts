@@ -306,6 +306,36 @@ describe('analyseGame', () => {
     expect(bxd7.explanation).not.toMatch(/Bxf6/)
     // the lines stored for the board stay the engine's own
     expect(bxd7.lines).toEqual(scripted[fens[29]!])
+    // the graph and accuracy use the same backed-up values: no dip after 15.Bxd7+
+    expect(r.evals[29]!).toBeGreaterThanOrEqual(r.evals[28]! - 0.5)
+    expect(r.evals[29]!).toBeGreaterThan(95)
+  })
+
+  it('a move the parent liked but the continuation refutes is graded as a loss', async () => {
+    // 9.Bg5 (ply index 16): the parent ranks it first at +300; after it, Black's search
+    // (one move deeper) finds a reply worth +900 for Black, which Black did not play.
+    const moves = mainline(tree)
+    const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
+    expect(moves[16]!.san).toBe('Bg5')
+    const scripted: Record<string, EngineLine[]> = {
+      [fens[16]!]: [
+        { multipv: 1, depth: 10, score: { cp: 300 }, pv: [moves[16]!.uci] },
+        { multipv: 2, depth: 10, score: { cp: 250 }, pv: ['a2a3'] },
+      ],
+      [fens[17]!]: [
+        { multipv: 1, depth: 10, score: { cp: 900 }, pv: ['h7h6'] },
+        { multipv: 2, depth: 10, score: { cp: 0 }, pv: [moves[17]!.uci] },
+      ],
+    }
+    const e = new FakeEngine()
+    e.script = (_i, fen) => scripted[fen] ?? [line(0, 'a2a3'), { ...line(-30, 'b2b3'), multipv: 2 }]
+    const r = await analyseGame(tree, e, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop })
+    const bg5 = r.plies[moves[16]!.id]!
+    expect(['mistake', 'blunder']).toContain(bg5.grade)
+    expect(bg5.bestUci).toBe('a2a3')
+    expect(bg5.winLoss).toBeGreaterThan(9)
+    // the graph shows the drop, from the alternative's value
+    expect(r.evals[16]! - r.evals[17]!).toBeGreaterThan(9)
   })
 
   it('treats an empty result for a live position as an engine failure', async () => {
