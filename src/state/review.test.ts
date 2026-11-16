@@ -1,0 +1,335 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EngineClient, EngineLine } from '../core/engine/engine'
+import type { GameReport, PlyReport } from '../core/report/analyse'
+import { cache } from '../core/report/cache'
+import { parsePgn } from '../core/tree/pgn'
+import { ROOT, mainline, ucisTo, type GameTree } from '../core/tree/tree'
+import { createReviewStore } from './review'
+
+const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *'
+let n = 0
+const src = () => ({ kind: 'pgn' as const, key: `t${++n}` })
+const line = (cp: number, uci = 'a2a3'): EngineLine => ({ multipv: 1, depth: 8, score: { cp }, pv: [uci] })
+
+class FakeEngine implements EngineClient {
+  readonly flavor = 'lite' as const
+  readonly defaultDepth = 16 as const
+  fens: string[] = []
+  depths: number[] = []
+  stops = 0
+  disposed = false
+  gate: Promise<void> | null = null
+  analyse(fen: string, opts: { depth: number; multipv: number }, onUpdate?: (l: EngineLine[]) => void) {
+    this.fens.push(fen)
+    this.depths.push(opts.depth)
+    const out = [line(this.fens.length * 10)]
+    onUpdate?.(out)
+    return (this.gate ?? Promise.resolve()).then(() => out)
+  }
+  stop() {
+    this.stops++
+  }
+  dispose() {
+    this.disposed = true
+  }
+}
+
+function setup(opts: { storage?: Pick<Storage, 'getItem' | 'setItem'> | null; saveDelayMs?: number } = {}) {
+  const engines: FakeEngine[] = []
+  const store = createReviewStore({
+    createEngine: () => {
+      const e = new FakeEngine()
+      engines.push(e)
+      return e
+    },
+    storage: opts.storage === undefined ? null : opts.storage,
+    saveDelayMs: opts.saveDelayMs ?? 0,
+  })
+  return { store, engines, get: store.getState }
+}
+
+const ply = (id: string, grade: PlyReport['grade']): PlyReport =>
+  ({ id, grade, explanation: '', lines: [line(5)] }) as unknown as PlyReport
+
+function fakeReport(tree: GameTree, grades: Record<number, PlyReport['grade']>): GameReport {
+  const plies: Record<string, PlyReport> = {}
+  for (const m of mainline(tree)) plies[m.id] = ply(m.id, grades[m.ply] ?? 'good')
+  return {
+    gameKey: 'x',
+    depth: 16,
+    rootLines: [line(1)],
+    plies,
+    evals: [],
+    analysed: 9,
+    complete: true,
+  } as unknown as GameReport
+}
+
+let tree: GameTree
+beforeEach(() => {
+  tree = parsePgn(PGN)
+})
+afterEach(() => vi.useRealTimers())
+
+describe('navigation', () => {
+  it('starts at the root; forward x3 then back is ply 2', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    expect(get().cursor).toBe(ROOT)
+    get().forward()
+    get().forward()
+    get().forward()
+    get().back()
+    expect(get().tree!.nodes[get().cursor]!.ply).toBe(2)
+  })
+  it('go ignores unknown ids; start/end work', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    get().go('/nope')
+    expect(get().cursor).toBe(ROOT)
+    get().end()
+    expect(get().tree!.nodes[get().cursor]!.ply).toBe(8)
+    get().forward()
+    expect(get().tree!.nodes[get().cursor]!.ply).toBe(8)
+    get().start()
+    expect(get().cursor).toBe(ROOT)
+  })
+  it('cycles siblings', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    get().go('/e2e4')
+    get().play('e7e6')
+    expect(get().cursor).toBe('/e2e4/e7e6')
+    get().prevSibling()
+    expect(get().cursor).toBe('/e2e4/e7e5')
+    get().nextSibling()
+    expect(get().cursor).toBe('/e2e4/e7e6')
+  })
+})
+
+describe('side lines', () => {
+  it('play mid-game branches; mainline unchanged; forward at end no-op; backToGame returns to branch point', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    const before = mainline(tree).map((m) => m.id)
+    get().go('/e2e4/e7e5')
+    get().play('g1f3')
+    expect(get().cursor).toBe('/e2e4/e7e5/g1f3') // existing mainline move
+    get().go('/e2e4/e7e5')
+    get().play('f1c4')
+    expect(get().cursor).toBe('/e2e4/e7e5/f1c4')
+    expect(mainline(get().tree!).map((m) => m.id)).toEqual(before)
+    get().forward()
+    expect(get().cursor).toBe('/e2e4/e7e5/f1c4')
+    get().play('g8f6')
+    get().backToGame()
+    expect(get().cursor).toBe('/e2e4/e7e5')
+    get().backToGame()
+    expect(get().cursor).toBe('/e2e4/e7e5')
+  })
+  it('play of an illegal move is a no-op', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    get().play('e2e5')
+    expect(get().cursor).toBe(ROOT)
+  })
+  it('deleteLine moves the cursor to the parent when inside; otherwise leaves it', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    get().go('/e2e4/e7e5')
+    get().play('f1c4')
+    get().play('g8f6')
+    get().deleteLine('/e2e4/e7e5/f1c4')
+    expect(get().cursor).toBe('/e2e4/e7e5')
+    expect(get().tree!.nodes['/e2e4/e7e5/f1c4']).toBeUndefined()
+    get().play('f1c4')
+    get().go('/e2e4')
+    get().deleteLine('/e2e4/e7e5/f1c4')
+    expect(get().cursor).toBe('/e2e4')
+    get().deleteLine('/e2e4/e7e5') // mainline: untouched
+    expect(get().tree!.nodes['/e2e4/e7e5']).toBeDefined()
+  })
+})
+
+describe('key moments', () => {
+  it('skips non-key plies, does not wrap, works from side lines', async () => {
+    const { store, get } = setup()
+    await get().load(tree, src())
+    store.setState({ report: fakeReport(tree, { 2: 'blunder', 5: 'great', 6: 'best' }) })
+    const plyOf = () => ucisTo(get().tree!, get().cursor).length
+    get().nextKeyMoment()
+    expect(plyOf()).toBe(2)
+    get().nextKeyMoment()
+    expect(plyOf()).toBe(5)
+    get().nextKeyMoment()
+    expect(plyOf()).toBe(5)
+    get().prevKeyMoment()
+    expect(plyOf()).toBe(2)
+    get().prevKeyMoment()
+    expect(plyOf()).toBe(2)
+    get().go('/e2e4/e7e5/g1f3/b8c6')
+    get().play('d2d4') // side line branching at ply 4
+    get().nextKeyMoment()
+    expect(plyOf()).toBe(5)
+  })
+  it('is a no-op without a report', async () => {
+    const { get } = setup()
+    await get().load(tree, src())
+    get().nextKeyMoment()
+    expect(get().cursor).toBe(ROOT)
+  })
+})
+
+describe('analysis and live', () => {
+  it('runs the report, tracks progress, serves live from it after', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    expect(engines).toHaveLength(1)
+    const p = get().startAnalysis()
+    expect(get().progress).not.toBeNull()
+    await p
+    expect(get().progress).toBeNull()
+    expect(get().report?.complete).toBe(true)
+    expect(get().live).toEqual(get().report!.rootLines)
+    const calls = engines[0]!.fens.length
+    get().forward()
+    expect(get().live).toEqual(get().report!.plies['/e2e4']!.lines)
+    expect(engines[0]!.fens).toHaveLength(calls) // served from the report, no engine call
+  })
+  it('live analysis uses the engine at settings depth for unanalysed nodes', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    get().setSetting('depth', 10)
+    get().go('/e2e4')
+    await vi.waitFor(() => expect(get().live.length).toBe(1))
+    expect(engines[0]!.depths.at(-1)).toBe(10)
+    expect(engines[0]!.fens.at(-1)).toBe(get().tree!.nodes['/e2e4']!.fen)
+  })
+  it('live is paused while the report runs', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    const e = engines[0]!
+    let release!: () => void
+    e.gate = new Promise((r) => (release = r))
+    const p = get().startAnalysis()
+    const calls = e.fens.length
+    get().forward()
+    expect(get().live).toEqual([])
+    expect(e.fens.length).toBe(calls)
+    release()
+    await p
+  })
+  it('stopAnalysis aborts and progress is null; setSetting depth does not restart', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    const e = engines[0]!
+    let release!: () => void
+    e.gate = new Promise((r) => (release = r))
+    const p = get().startAnalysis()
+    get().setSetting('depth', 8)
+    expect(e.depths.every((d) => d === 16)).toBe(true) // the running report kept its depth
+    get().stopAnalysis()
+    release()
+    await p
+    expect(get().progress).toBeNull()
+    expect(get().report?.complete).not.toBe(true)
+    expect(e.stops).toBeGreaterThan(0)
+    expect(get().report).not.toBeNull() // partial report kept
+    const calls = e.fens.length
+    get().forward() // live analysis resumed, at the new depth
+    expect(e.fens.length).toBe(calls + 1)
+    expect(e.depths.at(-1)).toBe(8)
+  })
+  it('reset and load dispose the engine and abort', async () => {
+    const { get, engines } = setup()
+    await get().load(tree, src())
+    get().reset()
+    expect(engines[0]!.disposed).toBe(true)
+    expect(get().tree).toBeNull()
+    expect(get().cursor).toBe(ROOT)
+    await get().load(tree, src())
+    await get().load(tree, src())
+    expect(engines).toHaveLength(3)
+    expect(engines[1]!.disposed).toBe(true)
+    expect(engines[2]!.disposed).toBe(false)
+  })
+})
+
+describe('persistence', () => {
+  it('saves side lines after play (debounced) and restores when mainline matches', async () => {
+    const { get } = setup({ saveDelayMs: 50 })
+    const s = src()
+    await get().load(tree, s)
+    get().go('/e2e4/e7e5')
+    get().play('f1c4')
+    get().play('g8f6')
+    const key = `${s.kind}:${s.key}`
+    expect(await cache.getLines(key)).toBeUndefined()
+    await vi.waitFor(async () => expect(await cache.getLines(key)).toBeDefined(), { timeout: 2000 })
+    const b = setup()
+    await b.get().load(parsePgn(PGN), s)
+    expect(b.get().tree!.nodes['/e2e4/e7e5/f1c4/g8f6']).toBeDefined()
+  })
+  it('flushes a pending save when another game loads', async () => {
+    const { get } = setup({ saveDelayMs: 60_000 })
+    const s = src()
+    await get().load(tree, s)
+    get().play('d2d4')
+    await get().load(parsePgn(PGN), src())
+    await vi.waitFor(async () => expect(await cache.getLines(`${s.kind}:${s.key}`)).toBeDefined())
+  })
+  it('ignores cached lines whose mainline differs', async () => {
+    const s = src()
+    await cache.putLines(`${s.kind}:${s.key}`, parsePgn('1. d4 d5 *'))
+    const { get } = setup()
+    await get().load(tree, s)
+    expect(get().tree).toBe(tree)
+  })
+  it('settings persist to storage and survive a throwing storage', () => {
+    const mem: Record<string, string> = {}
+    const storage = {
+      getItem: (k: string) => mem[k] ?? null,
+      setItem: (k: string, v: string) => void (mem[k] = v),
+    }
+    const a = setup({ storage })
+    expect(a.get().settings).toEqual({ depth: 12, sound: true, boardTheme: 'default', pieceSet: 'default' })
+    a.get().setSetting('sound', false)
+    a.get().setSetting('depth', 14)
+    expect(JSON.parse(mem['chessplain:settings']!)).toMatchObject({ sound: false, depth: 14 })
+    const b = setup({ storage })
+    expect(b.get().settings.sound).toBe(false)
+    expect(b.get().settings.depth).toBe(14)
+    const boom = () => {
+      throw new Error('x')
+    }
+    const c = setup({ storage: { getItem: boom, setItem: boom } })
+    expect(() => c.get().setSetting('sound', false)).not.toThrow()
+    expect(c.get().settings.sound).toBe(false)
+  })
+  it('uses the engine default depth on load unless the user chose one', async () => {
+    const a = setup()
+    await a.get().load(tree, src())
+    expect(a.get().settings.depth).toBe(16)
+    const b = setup()
+    b.get().setSetting('depth', 9)
+    await b.get().load(tree, src())
+    expect(b.get().settings.depth).toBe(9)
+  })
+})
+
+describe('history', () => {
+  it('never calls pushState during navigation', async () => {
+    const push = vi.fn()
+    vi.stubGlobal('history', { pushState: push, replaceState: vi.fn() })
+    const { get } = setup()
+    await get().load(tree, src())
+    get().forward()
+    get().play('e7e5')
+    get().back()
+    get().end()
+    get().start()
+    expect(push).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})

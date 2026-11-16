@@ -1,0 +1,388 @@
+import { createStore, type StoreApi } from 'zustand/vanilla'
+import { createEngine as realCreateEngine, type EngineClient, type EngineLine } from '../core/engine/engine'
+import { analyseGame, type GameReport } from '../core/report/analyse'
+import { cache } from '../core/report/cache'
+import type { Grade } from '../core/grade/grade'
+import {
+  ROOT,
+  addMove,
+  deleteLine as deleteLineFrom,
+  mainline,
+  nav,
+  type GameTree,
+  type NodeId,
+} from '../core/tree/tree'
+
+export type Source = { kind: 'lichess' | 'chesscom' | 'pgn'; key: string }
+
+export interface Settings {
+  depth: number
+  sound: boolean
+  boardTheme: string
+  pieceSet: string
+}
+
+export interface ReviewState {
+  source: Source | null
+  tree: GameTree | null
+  cursor: NodeId
+  report: GameReport | null
+  /** {done,total} while the full report runs, null when idle */
+  progress: { done: number; total: number } | null
+  /** engine lines for the cursor (report lines, or live engine output) */
+  live: EngineLine[]
+  orientation: 'white' | 'black'
+  showTopMoves: boolean
+  settings: Settings
+  /** message of the last failed report run, cleared when a new one starts */
+  analysisError: string | null
+}
+
+export interface ReviewActions {
+  /** Resolves once side lines saved for this game have been merged in. */
+  load(tree: GameTree, source: Source): Promise<void>
+  go(id: NodeId): void
+  back(): void
+  forward(): void
+  nextSibling(): void
+  prevSibling(): void
+  start(): void
+  end(): void
+  /** Adds the move after the cursor (or reuses the existing child) and goes to it. Illegal moves are ignored. */
+  play(uci: string): void
+  deleteLine(id: NodeId): void
+  backToGame(): void
+  nextKeyMoment(): void
+  prevKeyMoment(): void
+  flip(): void
+  toggleTopMoves(): void
+  setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void
+  /** Resolves when the run ends (finished, stopped or failed). */
+  startAnalysis(): Promise<void>
+  stopAnalysis(): void
+  reset(): void
+}
+
+export type ReviewStore = ReviewState & ReviewActions
+
+export interface ReviewOptions {
+  createEngine: () => EngineClient
+  /** Defaults to globalThis.localStorage (may be unavailable); null disables persistence. */
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null
+  /** Debounce for saving side lines. Default 300ms; each play/deleteLine restarts the timer. */
+  saveDelayMs?: number
+}
+
+export const SETTINGS_KEY = 'chessplain:settings'
+
+const KEY_MOMENTS: ReadonlySet<Grade> = new Set<Grade>([
+  'brilliant', 'great', 'inaccuracy', 'mistake', 'blunder', 'miss',
+])
+
+export const gameKey = (s: Source) => `${s.kind}:${s.key}`
+
+function defaultDepth(): number {
+  return globalThis.crossOriginIsolated === true ? 16 : 12
+}
+
+function getStorage(opt: ReviewOptions['storage']): Pick<Storage, 'getItem' | 'setItem'> | null {
+  if (opt !== undefined) return opt
+  try {
+    return globalThis.localStorage ?? null
+  } catch {
+    return null
+  }
+}
+
+function readSaved(storage: Pick<Storage, 'getItem'> | null): Partial<Settings> {
+  if (!storage) return {}
+  try {
+    const raw = storage.getItem(SETTINGS_KEY)
+    if (!raw) return {}
+    const o = JSON.parse(raw) as Record<string, unknown>
+    const out: Partial<Settings> = {}
+    if (typeof o.depth === 'number' && Number.isInteger(o.depth) && o.depth > 0) out.depth = o.depth
+    if (typeof o.sound === 'boolean') out.sound = o.sound
+    if (typeof o.boardTheme === 'string') out.boardTheme = o.boardTheme
+    if (typeof o.pieceSet === 'string') out.pieceSet = o.pieceSet
+    return out
+  } catch {
+    return {}
+  }
+}
+
+const mainlineUcis = (t: GameTree) => mainline(t).map((m) => m.uci).join(' ')
+
+/** Nearest mainline node at or above `id`. */
+function branchPoint(tree: GameTree, id: NodeId): NodeId {
+  let cur = id
+  for (;;) {
+    const n = tree.nodes[cur]
+    if (!n || n.mainline || n.parent === null) return cur
+    cur = n.parent
+  }
+}
+
+export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
+  const storage = getStorage(opts.storage)
+  const saved = readSaved(storage)
+  const saveDelay = opts.saveDelayMs ?? 300
+
+  let engine: EngineClient | null = null
+  let analysis: AbortController | null = null
+  let loadToken = 0
+  let liveToken = 0
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingSave: { key: string; tree: GameTree } | null = null
+
+  const initial = (): ReviewState => ({
+    source: null,
+    tree: null,
+    cursor: ROOT,
+    report: null,
+    progress: null,
+    live: [],
+    orientation: 'white',
+    showTopMoves: true,
+    settings: { depth: defaultDepth(), sound: true, boardTheme: 'default', pieceSet: 'default', ...saved },
+    analysisError: null,
+  })
+
+  const store = createStore<ReviewStore>()((set, get) => {
+    // ---- side line persistence ------------------------------------------
+    const flushSave = () => {
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = null
+      const p = pendingSave
+      pendingSave = null
+      if (p) void cache.putLines(p.key, p.tree).catch(() => {})
+    }
+    const scheduleSave = () => {
+      const { source, tree } = get()
+      if (!source || !tree) return
+      pendingSave = { key: gameKey(source), tree }
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = setTimeout(flushSave, saveDelay)
+    }
+
+    // ---- live analysis of the cursor ------------------------------------
+    /** Lines the report already holds for `id`, or null if it has none. */
+    const reportLines = (id: NodeId): EngineLine[] | null => {
+      const r = get().report
+      if (!r) return null
+      if (id === ROOT) return r.analysed >= 1 ? r.rootLines : null
+      return r.plies[id]?.lines ?? null
+    }
+    const refreshLive = () => {
+      const token = ++liveToken
+      const { tree, cursor, progress, settings } = get()
+      const known = reportLines(cursor)
+      if (!tree || !engine) return void set({ live: known ?? [] })
+      if (known) {
+        // Served by the report: drop any search for a position we have left.
+        if (!get().progress) engine.stop()
+        return void set({ live: known })
+      }
+      if (progress) return void set({ live: [] }) // the report owns the engine
+      const node = tree.nodes[cursor]
+      if (!node) return void set({ live: [] })
+      set({ live: [] })
+      const eng = engine
+      eng
+        .analyse(node.fen, { depth: settings.depth, multipv: 2 }, (lines) => {
+          if (token === liveToken && !get().progress) set({ live: lines })
+        })
+        .then((lines) => {
+          if (token === liveToken && !get().progress && lines.length > 0) set({ live: lines })
+        })
+        .catch(() => {})
+    }
+
+    const moveTo = (id: NodeId) => {
+      const { tree, cursor } = get()
+      if (!tree || !tree.nodes[id] || id === cursor) return
+      set({ cursor: id })
+      refreshLive()
+    }
+
+    const disposeEngine = () => {
+      liveToken++
+      engine?.dispose()
+      engine = null
+    }
+
+    const mainlinePlyOfCursor = (tree: GameTree, cursor: NodeId) => tree.nodes[branchPoint(tree, cursor)]?.ply ?? 0
+    const keyPlies = (tree: GameTree, report: GameReport) =>
+      mainline(tree).filter((m) => {
+        const g = report.plies[m.id]?.grade
+        return g !== undefined && KEY_MOMENTS.has(g)
+      })
+
+    return {
+      ...initial(),
+
+      async load(tree, source) {
+        const token = ++loadToken
+        flushSave()
+        get().stopAnalysis()
+        disposeEngine()
+        engine = opts.createEngine()
+        const settings = saved.depth === undefined ? { ...get().settings, depth: engine.defaultDepth } : get().settings
+        set({ ...initial(), settings, source, tree, orientation: get().orientation })
+        let cached: GameTree | undefined
+        try {
+          cached = await cache.getLines(gameKey(source))
+        } catch {
+          cached = undefined
+        }
+        if (token !== loadToken) return
+        // Side lines are only valid for the exact same game.
+        if (cached && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: cached })
+        refreshLive()
+      },
+
+      go: (id) => moveTo(id),
+      back: () => {
+        const { tree, cursor } = get()
+        if (tree) moveTo(nav.back(tree, cursor))
+      },
+      forward: () => {
+        const { tree, cursor } = get()
+        if (tree) moveTo(nav.forward(tree, cursor))
+      },
+      nextSibling: () => {
+        const { tree, cursor } = get()
+        if (tree) moveTo(nav.siblingNext(tree, cursor))
+      },
+      prevSibling: () => {
+        const { tree, cursor } = get()
+        if (tree) moveTo(nav.siblingPrev(tree, cursor))
+      },
+      start: () => {
+        if (get().tree) moveTo(nav.start())
+      },
+      end: () => {
+        const { tree, cursor } = get()
+        if (tree) moveTo(nav.end(tree, cursor))
+      },
+
+      play(uci) {
+        const { tree, cursor } = get()
+        if (!tree) return
+        let added: { tree: GameTree; id: NodeId }
+        try {
+          added = addMove(tree, cursor, uci)
+        } catch {
+          return
+        }
+        if (added.tree !== tree) {
+          set({ tree: added.tree })
+          scheduleSave()
+        }
+        moveTo(added.id)
+      },
+
+      deleteLine(id) {
+        const { tree, cursor } = get()
+        if (!tree) return
+        const next = deleteLineFrom(tree, id)
+        if (next === tree) return
+        // ids are paths, so the subtree is every id under `id + '/'`
+        const inside = cursor === id || cursor.startsWith(id + '/')
+        const parent = tree.nodes[id]?.parent ?? ROOT
+        set({ tree: next, cursor: inside ? parent : cursor })
+        scheduleSave()
+        if (inside) refreshLive()
+      },
+
+      backToGame() {
+        const { tree, cursor } = get()
+        if (tree) moveTo(branchPoint(tree, cursor))
+      },
+
+      nextKeyMoment() {
+        const { tree, report, cursor } = get()
+        if (!tree || !report) return
+        const p = mainlinePlyOfCursor(tree, cursor)
+        const hit = keyPlies(tree, report).find((m) => m.ply > p)
+        if (hit) moveTo(hit.id)
+      },
+      prevKeyMoment() {
+        const { tree, report, cursor } = get()
+        if (!tree || !report) return
+        const p = mainlinePlyOfCursor(tree, cursor)
+        const hit = keyPlies(tree, report).findLast((m) => m.ply < p)
+        if (hit) moveTo(hit.id)
+      },
+
+      flip: () => set({ orientation: get().orientation === 'white' ? 'black' : 'white' }),
+      toggleTopMoves: () => set({ showTopMoves: !get().showTopMoves }),
+
+      setSetting(key, value) {
+        saved[key] = value
+        set({ settings: { ...get().settings, [key]: value } })
+        try {
+          storage?.setItem(SETTINGS_KEY, JSON.stringify(saved))
+        } catch {
+          /* storage unavailable: the setting still applies for this session */
+        }
+      },
+
+      async startAnalysis() {
+        const { tree, source, settings, report } = get()
+        if (!tree || !source || !engine || analysis) return
+        if (report?.complete && report.depth === settings.depth) return
+        const ctl = new AbortController()
+        analysis = ctl
+        const eng = engine
+        liveToken++ // pause live: the report owns the engine now
+        eng.stop()
+        set({ progress: { done: 0, total: mainline(tree).length + 1 }, analysisError: null, live: reportLines(get().cursor) ?? [] })
+        const myLoad = loadToken
+        const finish = (r: GameReport | null, error: string | null) => {
+          if (loadToken !== myLoad) return // reset or load already took over
+          if (analysis !== null && analysis !== ctl) return // a newer run is active
+          analysis = null
+          set({ progress: null, analysisError: error, ...(r ? { report: r } : {}) })
+          refreshLive()
+        }
+        try {
+          const r = await analyseGame(tree, eng, {
+            depth: settings.depth,
+            gameKey: gameKey(source),
+            signal: ctl.signal,
+            onProgress: (rep, done, total) => {
+              if (analysis !== ctl) return
+              set({ report: rep, progress: { done, total } })
+              set({ live: reportLines(get().cursor) ?? [] })
+            },
+          })
+          finish(r, null)
+        } catch (e) {
+          finish(null, e instanceof Error ? e.message : String(e))
+        }
+      },
+
+      stopAnalysis() {
+        const ctl = analysis
+        if (!ctl) return
+        analysis = null
+        ctl.abort()
+        set({ progress: null })
+      },
+
+      reset() {
+        loadToken++
+        flushSave()
+        get().stopAnalysis()
+        disposeEngine()
+        set({ ...initial(), settings: get().settings, orientation: 'white' })
+      },
+    }
+  })
+
+  return store
+}
+
+/** The app's store. */
+export const reviewStore = createReviewStore({ createEngine: realCreateEngine })
