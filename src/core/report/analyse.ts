@@ -1,5 +1,6 @@
 import { EngineError, type EngineClient, type EngineLine } from '../engine/engine'
 import { explain } from '../coach/explain'
+import { backedUpWins } from '../grade/backup'
 import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
 import { gameAccuracy, winPercent, type Color } from '../math/winchance'
 import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
@@ -41,6 +42,11 @@ const GRADES: Grade[] = [
   'brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder', 'miss', 'book',
 ]
 const SAVE_EVERY = 5
+/**
+ * Shallower searches misjudge too many tactics: the lite engine at depth 8 grades
+ * Morphy's 15.Bxd7+ a mistake. analyseGame raises any lower depth to this.
+ */
+export const MIN_DEPTH = 10
 
 const emptyCounts = (): Record<Grade, number> =>
   Object.fromEntries(GRADES.map((g) => [g, 0])) as Record<Grade, number>
@@ -87,14 +93,25 @@ function build(
   lines: EngineLine[][],
   known: number,
   total: number,
-  /** explanations by ply index, filled once each ply is graded and reused by later snapshots */
-  explanations: string[],
+  /**
+   * explanations by ply index, reused by later snapshots while the grade and best move
+   * stay the same (a later position can change an earlier grade, see backedUpWins)
+   */
+  explanations: { key: string; text: string }[],
 ): GameReport {
   const moves = mainline(tree)
   const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
   const plies: Record<NodeId, PlyReport> = {}
   const counts = { white: emptyCounts(), black: emptyCounts() }
   const evals: number[] = fens.map((fen, i) => (i < known ? whiteWin(fen, lines[i] ?? []) : 50))
+  // Grades compare like with like: each move's value is backed up from the game's continuation.
+  const backed = backedUpWins(
+    fens.slice(0, known).map((fen, i) => ({
+      fen,
+      lines: lines[i] ?? [],
+      played: i + 1 < known ? moves[i]?.uci : undefined,
+    })),
+  )
 
   let prev: Grade | null = null
   for (let i = 0; i + 1 < known; i++) {
@@ -108,11 +125,19 @@ function build(
       before: lines[i] ?? [],
       after: lines[i + 1] ?? [],
       prevGrade: prev,
+      prevUci: i > 0 ? moves[i - 1]?.uci : undefined,
+      values: { before: backed[i] ?? 50, after: 100 - (backed[i + 1] ?? 50) },
     }
     const g = classify(ctx)
     prev = g.grade
     counts[mover][g.grade]++
-    const explanation = (explanations[i] ??= explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci)))
+    const key = `${g.grade} ${g.bestUci} ${Math.round(g.winLoss)}`
+    let cached = explanations[i]
+    if (cached?.key !== key) {
+      cached = { key, text: explain(ctx, g, sanOf(ctx.fenBefore, g.bestUci)) }
+      explanations[i] = cached
+    }
+    const explanation = cached.text
     plies[m.id] = { ...g, id: m.id, explanation, lines: lines[i + 1] ?? [] }
   }
 
@@ -143,11 +168,13 @@ function build(
   }
 }
 
+/** Analyses every position of the mainline at `opts.depth`, raised to at least MIN_DEPTH. */
 export async function analyseGame(
   tree: GameTree,
   engine: EngineClient,
-  opts: AnalyseOptions,
+  requested: AnalyseOptions,
 ): Promise<GameReport> {
+  const opts = { ...requested, depth: Math.max(MIN_DEPTH, requested.depth) }
   const moves = mainline(tree)
   const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
   const total = fens.length
@@ -169,7 +196,7 @@ export async function analyseGame(
   const onAbort = () => engine.stop()
   opts.signal.addEventListener('abort', onAbort)
   let known = 0
-  const explanations: string[] = []
+  const explanations: { key: string; text: string }[] = []
   const snapshot = () => build(tree, opts, lines, known, total, explanations)
   try {
     while (known < total) {

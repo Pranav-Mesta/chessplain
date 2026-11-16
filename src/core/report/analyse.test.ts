@@ -19,14 +19,16 @@ class FakeEngine implements EngineClient {
   readonly flavor = 'lite' as const
   readonly defaultDepth = 16 as const
   calls: string[] = []
+  depths: number[] = []
   stops = 0
   failAt = Infinity
   script?: (callIndex: number, fen: string) => EngineLine[]
   onCall?: () => void
-  analyse(fen: string): Promise<EngineLine[]> {
+  analyse(fen: string, opts: { depth: number; multipv: number }): Promise<EngineLine[]> {
     if (this.calls.length >= this.failAt) return Promise.reject(new EngineError('boom'))
     const idx = this.calls.length
     this.calls.push(fen)
+    this.depths.push(opts.depth)
     this.onCall?.()
     if (this.script) return Promise.resolve(this.script(idx, fen))
     // deterministic, varies by call position so evals are not flat
@@ -262,6 +264,48 @@ describe('analyseGame', () => {
     })
     await cache.put(reports[0] as GameReport)
     expect((await cache.get(gameKey, 10))?.analysed).toBe(20)
+  })
+
+  it('never searches below depth 10', async () => {
+    const e = new FakeEngine()
+    const r = await analyseGame(tree, e, { depth: 8, gameKey: key(), signal: new AbortController().signal, onProgress: noop })
+    expect(e.depths.every((d) => d === 10)).toBe(true)
+    expect(r.depth).toBe(10)
+  })
+
+  it("grades 15.Bxd7+ by the game's continuation, not a search that misses 16.Qb8+", async () => {
+    // Real depth-10 lite-engine lines around 15.Bxd7+ (ply index 28); elsewhere the fake's defaults.
+    const moves = mainline(tree)
+    const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
+    const scripted: Record<string, EngineLine[]> = {
+      [fens[28]!]: [
+        { multipv: 1, depth: 10, score: { cp: 776 }, pv: ['g5f6', 'f8d6'] },
+        { multipv: 2, depth: 10, score: { cp: 535 }, pv: ['b3e6', 'f7e6'] },
+      ],
+      [fens[29]!]: [
+        { multipv: 1, depth: 10, score: { cp: -259 }, pv: ['f6d7', 'b3b7'] },
+        { multipv: 2, depth: 10, score: { cp: -1315 }, pv: ['e6d7', 'b3b8'] },
+      ],
+      [fens[30]!]: [
+        { multipv: 1, depth: 10, score: { mate: 2 }, pv: ['b3b8', 'd7b8', 'd1d8'] },
+        { multipv: 2, depth: 10, score: { cp: -300 }, pv: ['b3b7', 'e8e7'] },
+      ],
+      [fens[31]!]: [{ multipv: 1, depth: 10, score: { mate: -1 }, pv: ['d7b8', 'd1d8'] }],
+      [fens[32]!]: [
+        { multipv: 1, depth: 10, score: { mate: 1 }, pv: ['d1d8'] },
+        { multipv: 2, depth: 10, score: { cp: -900 }, pv: ['a2a3'] },
+      ],
+    }
+    const e = new FakeEngine()
+    e.script = (_i, fen) => scripted[fen] ?? [line(0, 'a2a3'), { ...line(-30, 'b2b3'), multipv: 2 }]
+    const r = await analyseGame(tree, e, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop })
+    const bxd7 = r.plies[moves[28]!.id]!
+    expect(moves[28]!.san).toBe('Bxd7+')
+    expect(bxd7.grade).toBe('best')
+    expect(bxd7.bestUci).toBe(moves[28]!.uci)
+    expect(bxd7.explanation).not.toMatch(/Bxf6/)
+    // the lines stored for the board stay the engine's own
+    expect(bxd7.lines).toEqual(scripted[fens[29]!])
   })
 
   it('treats an empty result for a live position as an engine failure', async () => {

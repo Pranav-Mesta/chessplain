@@ -147,6 +147,109 @@ describe('classify', () => {
   })
 })
 
+describe('great', () => {
+  /** `fen`, white plays `uci`: best at 70%, the second line at `secondWin`. */
+  const critical = (fen: string, uci: string, extra: Partial<MoveContext> = {}, secondWin = 55): MoveContext => ({
+    fenBefore: fen,
+    uci,
+    mover: 'white',
+    before: [line(1, { cp: cpFor(70) }, [uci]), line(2, { cp: cpFor(secondWin) }, ['e1f1'])],
+    after: [line(1, { cp: cpFor(30) }, ['e8d8'])],
+    prevGrade: null,
+    ...extra,
+  })
+  it('the only good move, a quiet one → great', () => {
+    expect(classify(critical(QUIET, 'e2e4')).grade).toBe('great')
+  })
+
+  it('the second line still wins comfortably (≥ 70%) → best', () => {
+    const ctx = critical(QUIET, 'e2e4', {}, 70)
+    ctx.before[0] = line(1, { cp: cpFor(85) }, ['e2e4'])
+    expect(classify(ctx).grade).toBe('best')
+  })
+
+  it('forcing mate when the second line is merely winning → great; completely winning → best', () => {
+    const mating = (secondCp: number) => {
+      const ctx = critical(QUIET, 'e2e4')
+      ctx.before[0] = line(1, { mate: 4 }, ['e2e4'])
+      ctx.before[1] = line(2, { cp: secondCp }, ['e1f1'])
+      return classify(ctx).grade
+    }
+    expect(mating(300)).toBe('great') // about 75%
+    expect(mating(900)).toBe('best') // about 93%
+  })
+
+  it('getting mated regardless → best', () => {
+    const ctx = critical(QUIET, 'e2e4', { values: { before: 40, after: 40 } })
+    ctx.before[0] = line(1, { mate: -6 }, ['e2e4'])
+    ctx.before[1] = line(2, { cp: -2000 }, ['e1f1'])
+    expect(classify(ctx).grade).toBe('best')
+  })
+
+  it('a recapture on the square the opponent just captured on → best', () => {
+    const fen = '4k3/8/4p3/3p4/4P3/8/8/4K3 w - - 0 1'
+    expect(classify(critical(fen, 'e4d5', { prevUci: 'c6d5' })).grade).toBe('best')
+    expect(classify(critical(fen, 'e4d5')).grade).toBe('great')
+  })
+
+  it('taking a hanging piece (no recapture) → best', () => {
+    expect(classify(critical('4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'd1d5')).grade).toBe('best')
+  })
+
+  it('taking a piece worth more than the capturer → best', () => {
+    expect(classify(critical('4k3/8/2p5/3n4/4P3/8/8/4K3 w - - 0 1', 'e4d5')).grade).toBe('best')
+  })
+
+  it('a promotion → best', () => {
+    expect(classify(critical('4k3/P7/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q')).grade).toBe('best')
+  })
+
+  it('escaping check → best', () => {
+    expect(classify(critical('4k3/8/8/8/8/8/8/r3K3 w - - 0 1', 'e1e2')).grade).toBe('best')
+  })
+
+  it('a move the continuation proves better than the engine line compares against that line', () => {
+    // backed up 75% vs the engine's first line at 70%: proven best, but only 5% better → best
+    const ctx = critical(QUIET, 'e1d2', { values: { before: 75, after: 75 } })
+    ctx.before[0] = line(1, { cp: cpFor(70) }, ['e2e4'])
+    const g = classify(ctx)
+    expect(g.bestUci).toBe('e1d2')
+    expect(g.grade).toBe('best')
+  })
+})
+
+describe('classify with backed-up values', () => {
+  it('a move the engine ranked lower but the continuation proves better → best, no loss', () => {
+    const { moves, fenBefore } = opera()
+    // depth-10 lines at 15.Bxd7+: the engine prefers 15.Bxf6; backed up, 15.Bxd7+ wins outright
+    const g = classify({
+      fenBefore: fenBefore(29),
+      uci: moves[28]!.uci,
+      mover: 'white',
+      before: [line(1, { cp: 776 }, ['g5f6', 'f8d6']), line(2, { cp: 535 }, ['b3e6', 'f7e6'])],
+      after: [line(1, { cp: -259 }, ['f6d7', 'b3b7']), line(2, { cp: -1315 }, ['e6d7', 'b3b8'])],
+      prevGrade: 'best',
+      values: { before: 98.8, after: 98.8 },
+    })
+    expect(g.grade).toBe('best')
+    expect(g.winLoss).toBe(0)
+    expect(g.bestUci).toBe(moves[28]!.uci)
+  })
+
+  it('a non-best move is graded by the backed-up values', () => {
+    const g = classify({ ...quiet('e1d2', 0), values: { before: 60, after: 50 } })
+    expect(g.winLoss).toBeCloseTo(10, 6)
+    expect(g.grade).toBe('mistake')
+    expect(g.bestUci).toBe('e2e4')
+  })
+
+  it('a non-best move only slightly above the best line stays non-best', () => {
+    const g = classify({ ...quiet('e1d2', 0), values: { before: 62, after: 62 } })
+    expect(g.grade).toBe('excellent')
+    expect(g.bestUci).toBe('e2e4')
+  })
+})
+
 describe('isSacrifice', () => {
   it('Opera 10.Nxb5 is a sacrifice', () => {
     const { moves, fenBefore } = opera()

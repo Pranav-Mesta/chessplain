@@ -3,6 +3,7 @@ import type { EngineLine } from '../engine/uci'
 import { winPercent, type Color } from '../math/winchance'
 import { playUci, positionFromFen } from '../tree/tree'
 import { isSacrifice } from './brilliant'
+import { isObvious } from './great'
 
 export type Grade =
   | 'brilliant'
@@ -26,6 +27,13 @@ export interface MoveContext {
   after: EngineLine[]
   /** the opponent's previous move */
   prevGrade: Grade | null
+  /** the opponent's previous move (UCI), to recognise recaptures */
+  prevUci?: string
+  /**
+   * Mover's win% before and after the move, backed up along the game's line
+   * (see backedUpWins). When given, these replace the raw first-line wins.
+   */
+  values?: { before: number; after: number }
 }
 
 export interface Graded {
@@ -48,7 +56,15 @@ export function gradeForLoss(loss: number): Grade {
 // Already winning by more than this, a sacrifice is not brilliant (so 16.Qb8+ with mate in 2 is great).
 const BRILLIANT_MAX_WIN_BEFORE = 97
 const GREAT_GAP = 10
+// The second line leaving the mover at least this well off means the move was not critical.
+const GREAT_MAX_SECOND_WIN = 70
+// ...unless the move forces mate and the second line does not: then only a second line that is
+// completely winning (WintrChess's 700 centipawns, about 93%) makes finding the mate uncritical.
+const GREAT_MAX_SECOND_WIN_VS_MATE = 93
 const MISS_MIN_LOSS = 5
+// A move the engine did not rank first counts as best only when the game's continuation
+// shows it beating the engine's first line by more than noise (the excellent band).
+const PROVEN_BEST_MARGIN = 3
 
 function legalMoveCount(fen: string): number {
   const pos = positionFromFen(fen)
@@ -72,14 +88,21 @@ export function classify(ctx: MoveContext): Graded {
   const opponent: Color = mover === 'white' ? 'black' : 'white'
   const played = playUci(ctx.fenBefore, ctx.uci)
   const best = ctx.before[0]
-  const bestUci = best?.pv[0] ?? played.uci
+  const engineBestUci = best?.pv[0] ?? played.uci
 
   const afterLine = ctx.after[0]
   const winBeforeRaw = best ? winPercent(best.score, mover, mover) : undefined
-  const winAfter = afterLine
+  const winAfterRaw = afterLine
     ? winPercent(afterLine.score, mover, opponent)
     : terminalWin(played.fen, winBeforeRaw ?? 50)
-  const winBefore = winBeforeRaw ?? winAfter
+  const winBefore = ctx.values?.before ?? winBeforeRaw ?? winAfterRaw
+  const winAfter = ctx.values?.after ?? winAfterRaw
+  // The engine's first choice, or a move the continuation proves clearly better than it.
+  const provenBest =
+    ctx.values !== undefined &&
+    played.uci !== engineBestUci &&
+    winAfter >= (winBeforeRaw ?? 100) + PROVEN_BEST_MARGIN
+  const bestUci = provenBest ? played.uci : engineBestUci
   const isBest = played.uci === bestUci
   // Engine noise between the two searches must never penalise the engine's own top move.
   const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
@@ -100,8 +123,21 @@ export function classify(ctx: MoveContext): Graded {
     return out('brilliant')
 
   if (isBest) {
-    const second = ctx.before[1]
-    if (second && winBefore - winPercent(second.score, mover, mover) >= GREAT_GAP) return out('great')
+    // The best alternative: the engine's first line when the continuation proved the
+    // played move better than it, otherwise the second line.
+    const alt = provenBest ? best : ctx.before[1]
+    const altWin = alt ? winPercent(alt.score, mover, mover) : undefined
+    const mated = best !== undefined && 'mate' in best.score && best.score.mate < 0 && winBefore <= 50
+    const mates = (l: EngineLine | undefined) => l !== undefined && 'mate' in l.score && l.score.mate > 0
+    const forcesMate = !provenBest && mates(best) && !mates(alt)
+    if (
+      altWin !== undefined &&
+      winBefore - altWin >= GREAT_GAP &&
+      altWin < (forcesMate ? GREAT_MAX_SECOND_WIN_VS_MATE : GREAT_MAX_SECOND_WIN) &&
+      !mated &&
+      !isObvious(ctx.fenBefore, played.uci, ctx.prevUci)
+    )
+      return out('great')
     return out('best')
   }
 
