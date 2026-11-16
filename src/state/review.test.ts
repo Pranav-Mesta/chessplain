@@ -309,6 +309,19 @@ describe('persistence', () => {
     expect(() => c.get().setSetting('sound', false)).not.toThrow()
     expect(c.get().settings.sound).toBe(false)
   })
+  it('raises a stored depth below the analysis minimum to it, and keeps higher ones', () => {
+    const at = (depth: number) =>
+      setup({ storage: { getItem: () => JSON.stringify({ depth }), setItem: () => {} } }).get().settings.depth
+    expect(at(6)).toBe(10)
+    expect(at(10)).toBe(10)
+    expect(at(18)).toBe(18)
+  })
+  it('records the engine flavour on load', async () => {
+    const { get } = setup()
+    expect(get().engineFlavor).toBeNull()
+    await get().load(tree, src())
+    expect(get().engineFlavor).toBe('lite')
+  })
   it('uses the engine default depth on load unless the user chose one', async () => {
     const a = setup()
     await a.get().load(tree, src())

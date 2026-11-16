@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ROOT, mainline } from '../../core/tree/tree'
 import { GradeIcon } from '../icons/grades'
 import { KEY_GRADES, branchPoint, moveLabel } from './model'
@@ -49,6 +49,16 @@ export function EvalGraph({ height }: { height: number }) {
     review.getState().go(p === 0 ? ROOT : moves[p - 1]!.id)
   }
 
+  // The graph is a slider: its own keys move the cursor once and keep the page-wide move keys out of it.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const s = review.getState()
+    const act = { ArrowLeft: s.back, ArrowRight: s.forward, Home: s.start, End: s.end }[e.key as 'Home']
+    if (!act) return
+    e.preventDefault()
+    act()
+  }
+
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
   const area = pts.length ? `${line} L${w},${height} L0,${height}z` : ''
   const cur = pts[ply]
@@ -66,6 +76,7 @@ export function EvalGraph({ height }: { height: number }) {
       aria-valuemax={n}
       aria-valuenow={ply}
       aria-valuetext={curMove ? moveLabel(curMove, tree.rootFen) : 'Start'}
+      onKeyDown={onKey}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         dragging.current = true

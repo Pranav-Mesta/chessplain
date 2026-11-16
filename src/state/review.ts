@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { createEngine as realCreateEngine, type EngineClient, type EngineLine } from '../core/engine/engine'
-import { analyseGame, type GameReport } from '../core/report/analyse'
+import { MIN_DEPTH, analyseGame, type GameReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
 import type { Grade } from '../core/grade/grade'
 import {
@@ -38,6 +38,8 @@ export interface ReviewState {
   analysisError: string | null
   /** message of the last failed live search, cleared by the next successful live result */
   liveError: string | null
+  /** which Stockfish build the loaded game runs on; null before the first load */
+  engineFlavor: EngineClient['flavor'] | null
 }
 
 export interface ReviewActions {
@@ -103,7 +105,7 @@ function readSaved(storage: Pick<Storage, 'getItem'> | null): Partial<Settings> 
     if (!raw) return {}
     const o = JSON.parse(raw) as Record<string, unknown>
     const out: Partial<Settings> = {}
-    if (typeof o.depth === 'number' && Number.isInteger(o.depth) && o.depth > 0) out.depth = o.depth
+    if (typeof o.depth === 'number' && Number.isInteger(o.depth) && o.depth > 0) out.depth = Math.max(MIN_DEPTH, o.depth)
     if (typeof o.sound === 'boolean') out.sound = o.sound
     if (typeof o.boardTheme === 'string') out.boardTheme = o.boardTheme
     if (typeof o.pieceSet === 'string') out.pieceSet = o.pieceSet
@@ -151,6 +153,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     settings: { depth: defaultDepth(), sound: true, boardTheme: 'default', pieceSet: 'default', ...saved },
     analysisError: null,
     liveError: null,
+    engineFlavor: null,
   })
 
   const store = createStore<ReviewStore>()((set, get) => {
@@ -235,7 +238,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
         disposeEngine()
         engine = opts.createEngine()
         const settings = saved.depth === undefined ? { ...get().settings, depth: engine.defaultDepth } : get().settings
-        set({ ...initial(), settings, source, tree, orientation: get().orientation })
+        set({ ...initial(), settings, source, tree, orientation: get().orientation, engineFlavor: engine.flavor })
         let cached: GameTree | undefined
         try {
           cached = await cache.getLines(gameKey(source))

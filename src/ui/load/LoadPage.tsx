@@ -1,5 +1,5 @@
 import { compressToEncodedURIComponent } from 'lz-string'
-import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { detect } from '../../core/data/detect'
 import { USERNAME_RE } from '../../core/data/http'
@@ -9,6 +9,7 @@ import { SITE_NAME, isSite, type Site } from '../games/model'
 import { Icon } from '../icons/Icon'
 import { checkPgn, type PgnCheck } from './pgnCheck'
 import { closestRecent, readRecent, type RecentPlayer } from './recent'
+import { openedLabel, readReviews, reviewSource, type RecentReview } from './reviews'
 import './load.css'
 
 type PgnFailure = Extract<PgnCheck, { ok: false }>
@@ -76,6 +77,7 @@ export function LoadPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const recent = useMemo<RecentPlayer[]>(() => readRecent(), [])
+  const reviews = useMemo<RecentReview[]>(() => readReviews().slice(0, 5), [])
   const initialSite = params.get('site')
   const [value, setValue] = useState(() => params.get('q') ?? '')
   const [site, setSite] = useState<Site>(() =>
@@ -91,10 +93,24 @@ export function LoadPage() {
   const loadMore = useListStore((s) => s.loadMore)
 
   const detected = detect(value)
-  const pgnMode = detected.kind === 'pgn' || value.includes('\n')
+  // Stray leading or trailing newlines ("hikaru\n") don't make a PGN; a newline inside the text does.
+  const pgnMode = detected.kind === 'pgn' || value.trim().includes('\n')
   const showSite = !pgnMode && (detected.kind === 'username' || detected.kind === 'empty')
   const isGameLink = !pgnMode && (detected.kind === 'lichessGame' || detected.kind === 'chesscomGame')
   const ccGame = !pgnMode && detected.kind === 'chesscomGame'
+
+  // What the field says now, for a search that finishes later.
+  const now = useRef({ value, site })
+  const mounted = useRef(true)
+  useEffect(() => {
+    now.current = { value, site }
+  })
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const edit = (v: string) => {
     setValue(v)
@@ -104,10 +120,14 @@ export function LoadPage() {
   }
 
   async function findGames(name: string, on: Site) {
+    now.current.site = on
     setFinding(true)
     setNotFound(null)
     try {
       const e = await loadMore(on, name)
+      // The user may have edited the field, switched site or left while this ran.
+      const d = detect(now.current.value)
+      if (!mounted.current || now.current.site !== on || d.kind !== 'username' || d.value !== name) return
       if (!e.started && e.error?.code === 'not_found') {
         setNotFound({ site: on, name })
         field.current?.focus()
@@ -164,8 +184,10 @@ export function LoadPage() {
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
     if (!text.includes('\n')) return
     e.preventDefault()
+    // "hikaru\n" is a username with a stray newline: keep only the name.
+    const pasted = text.trim().includes('\n') ? text : text.trim()
     const el = e.currentTarget
-    const next = value.slice(0, el.selectionStart) + text + value.slice(el.selectionEnd)
+    const next = value.slice(0, el.selectionStart) + pasted + value.slice(el.selectionEnd)
     edit(next)
   }
 
@@ -336,6 +358,28 @@ export function LoadPage() {
                 <li key={`${r.site}/${r.name}`}>
                   <Link className="chip" to={`/${r.site}/${r.name}`}>
                     {r.name} <small>{SITE_NAME[r.site]}</small>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!pgnMode && reviews.length > 0 && (
+          <section className="cont" aria-labelledby="cont-h">
+            <h2 id="cont-h">Continue</h2>
+            <ul>
+              {reviews.map((r) => (
+                <li key={r.path}>
+                  <Link className="crow" to={r.path}>
+                    <span className="ct">
+                      <span className="t">
+                        {r.white} – {r.black}
+                      </span>
+                      <span className="s">{[reviewSource(r.path), openedLabel(r.openedAt)].join(' · ')}</span>
+                    </span>
+                    {r.result && <span className="cres">{r.result}</span>}
+                    <Icon name="arrow" size={18} />
                   </Link>
                 </li>
               ))}

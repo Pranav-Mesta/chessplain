@@ -14,7 +14,7 @@ const pgnUrl = (pgn: string, search = '') => `/review/pgn${search}#${lz.compress
 const FEN_PLY5 = 'rnbqkbnr/ppp2ppp/3p4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3'
 const FEN_PLY4 = 'rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3'
 
-async function seed(page: Page, depth = 8) {
+async function seed(page: Page, depth = 10) {
   await page.addInitScript((d) => {
     if (!sessionStorage.getItem('e2e-init')) {
       localStorage.clear()
@@ -352,8 +352,85 @@ test('f flips the board and keys are ignored while typing in a field', async ({ 
   await press(page, 'ArrowRight')
   await expect(current(page)).toHaveCount(0)
   await page.getByRole('tab', { name: 'Review' }).click()
+  // a focused tab keeps the arrows for itself; with focus elsewhere they step the game
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
   await press(page, 'ArrowRight')
   await expect(current(page)).toHaveText(/^e4/)
   await press(page, 'f')
   await expect(board(page)).toHaveAttribute('data-orientation', 'white')
+})
+
+test('the tabs are a roving tablist: arrows, Home and End move between them and the move keys stay out', async ({ page }) => {
+  await open(page)
+  const tab = (name: string) => page.getByRole('tab', { name })
+  await expect(tab('Review')).toHaveAttribute('tabindex', '0')
+  await expect(tab('Report')).toHaveAttribute('tabindex', '-1')
+  await tab('Review').focus()
+  await press(page, 'ArrowRight')
+  await expect(tab('Report')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab('Report')).toBeFocused()
+  await expect(tab('Report')).toHaveAttribute('tabindex', '0')
+  await expect(tab('Review')).toHaveAttribute('tabindex', '-1')
+  await press(page, 'End')
+  await expect(tab('Settings')).toBeFocused()
+  await expect(tab('Settings')).toHaveAttribute('aria-selected', 'true')
+  await press(page, 'ArrowRight')
+  await expect(tab('Review')).toBeFocused()
+  await press(page, 'ArrowLeft')
+  await expect(tab('Settings')).toBeFocused()
+  await press(page, 'Home')
+  await expect(tab('Review')).toBeFocused()
+  await expect(tab('Review')).toHaveAttribute('aria-selected', 'true')
+  // none of that stepped the game
+  await expect(current(page)).toHaveCount(0)
+  await expect(page.getByRole('slider', { name: 'Evaluation graph' })).toHaveAttribute('aria-valuenow', '0')
+})
+
+test('arrow keys on the focused eval graph move the cursor once per press', async ({ page }) => {
+  await open(page)
+  const graph = page.getByRole('slider', { name: 'Evaluation graph' })
+  await graph.focus()
+  await press(page, 'ArrowRight')
+  await expect(graph).toHaveAttribute('aria-valuenow', '1')
+  await press(page, 'ArrowRight')
+  await expect(graph).toHaveAttribute('aria-valuenow', '2')
+  await press(page, 'ArrowLeft')
+  await expect(graph).toHaveAttribute('aria-valuenow', '1')
+  await press(page, 'End')
+  await expect(graph).toHaveAttribute('aria-valuenow', '33')
+  await press(page, 'Home')
+  await expect(graph).toHaveAttribute('aria-valuenow', '0')
+})
+
+test('the depth slider starts at the analysis minimum and a pending change survives leaving the tab', async ({ page }) => {
+  await open(page)
+  await page.getByRole('tab', { name: 'Settings' }).click()
+  const depth = page.getByLabel('Depth')
+  await expect(depth).toHaveAttribute('min', '10')
+  await expect(depth).toHaveAttribute('max', '20')
+  await depth.focus()
+  await press(page, 'ArrowRight')
+  await expect(depth).toHaveValue('11')
+  // leave inside the 400 ms debounce window
+  await page.getByRole('tab', { name: 'Review' }).click()
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('chessplain:settings') ?? '{}').depth))
+    .toBe(11)
+})
+
+test('a stored depth below the minimum is raised to it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('chessplain:settings', JSON.stringify({ depth: 6 })))
+  await open(page)
+  await page.getByRole('tab', { name: 'Settings' }).click()
+  await expect(page.getByLabel('Depth')).toHaveValue('10')
+})
+
+test('a review chunk that fails to load shows a retry that reloads', async ({ page }) => {
+  let blocked = true
+  await page.route('**/assets/ReviewPage-*.js', (route) => (blocked ? route.abort() : route.continue()))
+  await page.goto(pgnUrl(OPERA))
+  await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
+  blocked = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(board(page)).toBeVisible()
 })

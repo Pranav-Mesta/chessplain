@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { NotFound } from '../app/NotFound'
 import { Shell } from '../app/Shell'
@@ -32,6 +32,8 @@ export function GameListPage() {
   return <GameList key={listKey(site, name)} site={site} username={name} />
 }
 
+const MAX_DRY = 3
+
 const other = (s: Site): Site => (s === 'chesscom' ? 'lichess' : 'chesscom')
 
 function GameList({ site, username }: { site: Site; username: string }) {
@@ -53,9 +55,23 @@ function GameList({ site, username }: { site: Site; username: string }) {
   const visible = useMemo(() => filterGames(entry.games, filters, username), [entry.games, filters, username])
   const groups = useMemo(() => groupByMonth(visible), [visible])
 
+  // Pages in a row that added no visible rows. After MAX_DRY the scroll stops fetching on its own
+  // (a filter that matches nothing would otherwise walk back month after month) and a button takes over.
+  const [dry, setDry] = useState(0)
+  const filterKey = params.toString()
+  const seen = useRef({ games: entry.games.length, visible: visible.length, filterKey })
+  useEffect(() => {
+    const p = seen.current
+    seen.current = { games: entry.games.length, visible: visible.length, filterKey }
+    if (p.filterKey !== filterKey) setDry(0)
+    else if (entry.games.length > p.games) setDry((d) => (visible.length > p.visible ? 0 : d + 1))
+  }, [entry.games.length, visible.length, filterKey])
+  const paused = dry >= MAX_DRY
+
   // Infinite scroll: a sentinel below the rows asks for the next page as it nears the viewport.
   const sentinel = useRef<HTMLDivElement>(null)
-  const canMore = entry.started && !entry.done && !entry.loading && !entry.error
+  const hasMore = entry.started && !entry.done && !entry.error
+  const canMore = hasMore && !entry.loading && !paused
   useEffect(() => {
     const el = sentinel.current
     if (!canMore || !el) return
@@ -115,7 +131,7 @@ function GameList({ site, username }: { site: Site; username: string }) {
   if (!entry.started && err?.code === 'not_found') {
     body = failure
   } else {
-    const empty = entry.started && entry.done && visible.length === 0
+    const empty = entry.started && visible.length === 0 && (entry.done || paused)
     body = (
       <div className="lp">
         <div className="lp-head">
@@ -181,6 +197,13 @@ function GameList({ site, username }: { site: Site; username: string }) {
               ))}
             </div>
           )
+        )}
+        {paused && hasMore && (
+          <div className="more">
+            <button type="button" className="btn" disabled={entry.loading} aria-busy={entry.loading} onClick={more}>
+              Load more
+            </button>
+          </div>
         )}
         {failure}
         <div ref={sentinel} className="sentinel" aria-hidden="true" />

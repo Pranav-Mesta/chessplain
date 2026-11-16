@@ -1,5 +1,5 @@
 import { decompressFromEncodedURIComponent } from 'lz-string'
-import { createElement, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import * as chesscom from '../../core/data/chesscom'
 import * as lichess from '../../core/data/lichess'
@@ -9,6 +9,7 @@ import type { GameTree } from '../../core/tree/tree'
 import type { Source } from '../../state/review'
 import { chesscomKey, cursorFromUrl, shareUrl, syncUrl } from '../../state/url'
 import { Shell } from '../app/Shell'
+import { addReview } from '../load/reviews'
 import { ErrorState, RateLimited } from '../feedback/ErrorState'
 import { useListStore } from '../games/listStore'
 import { Icon } from '../icons/Icon'
@@ -16,7 +17,7 @@ import { BoardView } from './BoardView'
 import { CoachLine } from './CoachLine'
 import { Controls } from './Controls'
 import { EvalGraph } from './EvalGraph'
-import { gameInfo, material, pgnKey, type GameInfo } from './model'
+import { gameInfo, material, pgnKey, tabTarget, type GameInfo } from './model'
 import { MoveList, MoveStrip } from './MoveList'
 import { ReportTab } from './ReportTab'
 import { SettingsTab, boardTheme } from './SettingsTab'
@@ -32,6 +33,13 @@ type Route =
   | { kind: 'lichess'; id: string; key: string }
   | { kind: 'chesscom'; username: string; id: string; key: string }
   | { kind: 'pgn'; hash: string; key: string }
+
+/** The route a review opens from, as the load page links back to it. */
+function routePath(r: Route): string {
+  if (r.kind === 'lichess') return `/review/lichess/${r.id}`
+  if (r.kind === 'chesscom') return `/review/chesscom/${r.username}/${r.id}`
+  return `/review/pgn#${r.hash}`
+}
 
 const SITE = { lichess: 'Lichess', chesscom: 'Chess.com' } as const
 
@@ -153,7 +161,9 @@ function useBoot(route: Route, player: string | undefined): [Boot, () => void] {
       const black = player !== undefined && game.summary?.black.name.toLowerCase() === player
       if ((s.orientation === 'black') !== black) s.flip()
       unsync = syncUrl(review, window.history)
-      setBoot({ phase: 'ready', info: gameInfo(game.tree.headers, game.summary) })
+      const info = gameInfo(game.tree.headers, game.summary)
+      addReview({ path: routePath(route), white: info.white.name, black: info.black.name, result: info.result, openedAt: Date.now() })
+      setBoot({ phase: 'ready', info })
       void review.getState().startAnalysis()
     })()
     return () => {
@@ -291,6 +301,16 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
     setTab(t)
     setFull(t !== 'Review')
   }
+  const tabEls = useRef<(HTMLButtonElement | null)[]>([])
+  // Roving tabindex: arrows, Home and End move between tabs and select; the move keys stay out of it.
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const to = tabTarget(e.key, i, TABS.length)
+    if (to === null) return
+    e.preventDefault()
+    choose(TABS[to]!)
+    tabEls.current[to]?.focus()
+  }
 
   // The sheet follows the finger, then settles on the nearer detent.
   const onGrabDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -342,16 +362,19 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
         />
       </div>
       <div className="tabs" role="tablist" aria-label="Panel">
-        {TABS.map((t) => (
+        {TABS.map((t, i) => (
           <button
             key={t}
             type="button"
             role="tab"
             id={`tab-${t}`}
             className="tab"
+            ref={(el) => void (tabEls.current[i] = el)}
+            tabIndex={tab === t ? 0 : -1}
             aria-selected={tab === t}
             aria-controls={`tp-${t}`}
             onClick={() => choose(t)}
+            onKeyDown={(e) => onTabKey(e, i)}
           >
             {t}
           </button>
@@ -385,6 +408,7 @@ function Review({ route, player }: { route: Route; player: string | undefined })
   const navigate = useNavigate()
   const progress = useReview((s) => s.progress)
   const settings = useReview((s) => s.settings)
+  const engine = useReview((s) => s.engineFlavor)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -510,7 +534,7 @@ function Review({ route, player }: { route: Route; player: string | undefined })
       progress={progress ? { ...progress, label: 'Analysing' } : null}
     >
       <h1 className="visually-hidden">{title ? `Review: ${title}` : 'Review'}</h1>
-      <div className="rv" data-board={boardTheme(settings.boardTheme)}>
+      <div className="rv" data-board={boardTheme(settings.boardTheme)} data-engine={engine ?? undefined}>
         <div className="rv-board">
           {info ? <PlayerTop info={info} /> : <div className="pstrip" />}
           {info ? <BoardView /> : <BoardSkeleton />}

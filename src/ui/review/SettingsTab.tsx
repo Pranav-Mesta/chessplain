@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MIN_DEPTH } from '../../core/report/analyse'
 import { setTheme, useTheme, type ThemeChoice } from '../app/theme'
 import { Switch } from './TopMoves'
 import { review, useReview } from './useReview'
@@ -6,26 +7,40 @@ import { review, useReview } from './useReview'
 export const BOARD_THEMES = ['club', 'walnut', 'slate', 'ink', 'coral', 'night'] as const
 export const boardTheme = (v: string) => ((BOARD_THEMES as readonly string[]).includes(v) ? v : 'club')
 
-export const DEPTH_MIN = 8
+export const DEPTH_MIN = MIN_DEPTH
 export const DEPTH_MAX = 20
 
-/** Re-runs the report at a new depth once the slider settles. */
+/** Re-runs the report at a new depth once the slider settles; a pending change is applied on unmount. */
 function useDepth(): [number, (v: number) => void] {
   const depth = useReview((s) => s.settings.depth)
   const [local, setLocal] = useState(depth)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; value: number } | null>(null)
   useEffect(() => setLocal(depth), [depth])
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
+  const apply = useCallback((v: number) => {
+    const s = review.getState()
+    if (s.settings.depth === v) return
+    s.setSetting('depth', v)
+    s.stopAnalysis()
+    void s.startAnalysis()
+  }, [])
+  useEffect(
+    () => () => {
+      const p = pending.current
+      if (!p) return
+      clearTimeout(p.timer)
+      pending.current = null
+      apply(p.value)
+    },
+    [apply],
+  )
   const set = (v: number) => {
     setLocal(v)
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const s = review.getState()
-      if (s.settings.depth === v) return
-      s.setSetting('depth', v)
-      s.stopAnalysis()
-      void s.startAnalysis()
+    if (pending.current) clearTimeout(pending.current.timer)
+    const timer = setTimeout(() => {
+      pending.current = null
+      apply(v)
     }, 400)
+    pending.current = { timer, value: v }
   }
   return [local, set]
 }

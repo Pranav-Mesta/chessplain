@@ -4,6 +4,7 @@ import { parsePgn } from '../../core/tree/pgn'
 import { addMove, mainline } from '../../core/tree/tree'
 import {
   branchPoint,
+  tabTarget,
   currentLine,
   evalView,
   gameInfo,
@@ -126,5 +127,19 @@ describe('gameInfo', () => {
   })
   it('falls back to headers for ratings', () => {
     expect(gameInfo({ White: 'A', WhiteElo: '2100', BlackElo: '?' }).white).toEqual({ name: 'A', rating: 2100 })
+  })
+})
+
+describe('tabTarget', () => {
+  it('moves with arrows (wrapping), Home and End, and ignores other keys', () => {
+    expect(tabTarget('ArrowRight', 0, 3)).toBe(1)
+    expect(tabTarget('ArrowRight', 2, 3)).toBe(0)
+    expect(tabTarget('ArrowLeft', 0, 3)).toBe(2)
+    expect(tabTarget('ArrowLeft', 2, 3)).toBe(1)
+    expect(tabTarget('Home', 2, 3)).toBe(0)
+    expect(tabTarget('End', 0, 3)).toBe(2)
+    expect(tabTarget('ArrowDown', 0, 3)).toBeNull()
+    expect(tabTarget('f', 0, 3)).toBeNull()
+    expect(tabTarget('End', 0, 0)).toBeNull()
   })
 })

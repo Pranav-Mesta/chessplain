@@ -1,7 +1,10 @@
+import { Suspense, lazy } from 'react'
 import { Outlet, RouterProvider, ScrollRestoration, createBrowserRouter } from 'react-router'
 import { GameListPage } from '../games/GameListPage'
 import { LoadPage } from '../load/LoadPage'
 import { NotFound } from './NotFound'
+import { RouteError } from './RouteError'
+import { Shell } from './Shell'
 
 function Root() {
   return (
@@ -13,8 +16,27 @@ function Root() {
   )
 }
 
-/** The review page (board, engine, opening book) loads on demand, so the load page stays light. */
-const review = () => import('../review/ReviewPage').then((m) => ({ Component: m.ReviewPage }))
+/**
+ * The review page (board, engine, opening book) loads on demand, so the load page stays light.
+ * React.lazy rather than the router's `lazy`: when a router-lazy chunk fails, the router
+ * renders nothing at all instead of the route's errorElement.
+ */
+const ReviewPage = lazy(() => import('../review/ReviewPage').then((m) => ({ default: m.ReviewPage })))
+
+const review = {
+  element: (
+    <Suspense
+      fallback={
+        <Shell docTitle="Review" busy>
+          {null}
+        </Shell>
+      }
+    >
+      <ReviewPage />
+    </Suspense>
+  ),
+  errorElement: <RouteError />,
+}
 
 export const router = createBrowserRouter([
   {
@@ -22,9 +44,9 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: <LoadPage /> },
       { path: '/:site/:username', element: <GameListPage /> },
-      { path: '/review/lichess/:gameId', lazy: review },
-      { path: '/review/chesscom/:username/:gameId', lazy: review },
-      { path: '/review/pgn', lazy: review },
+      { path: '/review/lichess/:gameId', ...review },
+      { path: '/review/chesscom/:username/:gameId', ...review },
+      { path: '/review/pgn', ...review },
       { path: '*', element: <NotFound /> },
     ],
   },

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { checkPgn, mainlineTokens } from './pgnCheck'
 import { RECENT_KEY, addRecent, closestRecent, readRecent } from './recent'
+import { addReview, openedLabel, readReviews, reviewSource } from './reviews'
 
 const opera = readFileSync(new URL('../../../tests/fixtures/pgn/opera.pgn', import.meta.url), 'utf8')
 
@@ -76,5 +77,48 @@ describe('checkPgn', () => {
   it('reports text that is not a PGN', () => {
     const r = checkPgn('hello there')
     expect(r).toEqual({ ok: false, message: 'This isn’t a PGN that can be read.' })
+  })
+})
+
+describe('recent reviews', () => {
+  const r = (path: string, openedAt = 1) => ({ path, white: 'a', black: 'b', result: '1–0', openedAt })
+  const memory = () => {
+    const m = new Map<string, string>()
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
+  }
+  it('adds newest first, dedupes by route, caps at 20', () => {
+    const s = memory()
+    for (let i = 0; i < 25; i++) addReview(r(`/review/lichess/g${i}`, i), s)
+    addReview(r('/review/lichess/g10', 99), s)
+    const out = readReviews(s)
+    expect(out).toHaveLength(20)
+    expect(out[0]).toMatchObject({ path: '/review/lichess/g10', openedAt: 99 })
+    expect(out.filter((x) => x.path === '/review/lichess/g10')).toHaveLength(1)
+  })
+  it('keeps the hash of a PGN route apart from other PGNs', () => {
+    const s = memory()
+    addReview(r('/review/pgn#abc'), s)
+    addReview(r('/review/pgn#def'), s)
+    expect(readReviews(s).map((x) => x.path)).toEqual(['/review/pgn#def', '/review/pgn#abc'])
+  })
+  it('reads junk as empty, drops bad rows, survives storage that throws', () => {
+    expect(readReviews(memory())).toEqual([])
+    const bad = { getItem: () => '[{"path":"/x"},{"path":"/review/pgn#a","white":"w","black":"b","result":"","openedAt":5},3]', setItem: () => {} }
+    expect(readReviews(bad)).toHaveLength(1)
+    expect(readReviews({ getItem: () => '{nope', setItem: () => {} })).toEqual([])
+    const boom = () => {
+      throw new Error('blocked')
+    }
+    expect(readReviews({ getItem: boom, setItem: boom })).toEqual([])
+    expect(addReview(r('/review/pgn#a'), { getItem: boom, setItem: boom })).toHaveLength(1)
+    expect(readReviews(null)).toEqual([])
+  })
+  it('labels the source and the day opened', () => {
+    expect(reviewSource('/review/lichess/x')).toBe('Lichess')
+    expect(reviewSource('/review/chesscom/u/1')).toBe('Chess.com')
+    expect(reviewSource('/review/pgn#h')).toBe('PGN')
+    const now = new Date(2026, 10, 17, 15).getTime()
+    expect(openedLabel(new Date(2026, 10, 17, 1).getTime(), now)).toBe('today')
+    expect(openedLabel(new Date(2026, 10, 14, 12).getTime(), now)).toBe('Nov 14')
   })
 })

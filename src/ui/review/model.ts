@@ -208,6 +208,23 @@ export function gameInfo(headers: Record<string, string>, summary?: GameSummary 
   return { white: side('White'), black: side('Black'), result: RESULT[res] ?? '', sub }
 }
 
+/** The tab (by index) a roving-tabindex tablist moves to for a key, or null when the key isn't one of its own. */
+export function tabTarget(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null
+  switch (key) {
+    case 'ArrowRight':
+      return (index + 1) % count
+    case 'ArrowLeft':
+      return (index - 1 + count) % count
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
+}
+
 /** Grades worth stopping at. */
 export const KEY_GRADES = new Set(['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder', 'miss'])
 

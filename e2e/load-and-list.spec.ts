@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import lz from 'lz-string'
-import { CC_API, ccArchives, fixture, mockApi, northfile } from './api.ts'
+import { CC_API, ccArchives, ccMonth, fixture, mockApi, northfile } from './api.ts'
 
 const rows = (page: Page) => page.locator('[data-row]')
 const field = (page: Page) => page.getByRole('textbox', { name: 'Username, game link or PGN' })
@@ -124,15 +124,116 @@ test('filters narrow the rows and live in the URL', async ({ page }) => {
   await expect(rows(page)).toHaveCount(40)
   await page.getByRole('group', { name: 'Time control' }).getByRole('button', { name: 'Bullet' }).click()
   await expect(page).toHaveURL(/tc=bullet/)
+  // The few bullet rows leave the end of the list in view, so October loads by itself.
+  // Once its heading is up the list is complete and the counts below can't move.
+  await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible()
+  await expect(async () => {
+    const n = await rows(page).count()
+    expect(n).toBeGreaterThan(0)
+    expect(n).toBeLessThan(40)
+  }).toPass()
   const bullet = await rows(page).count()
-  expect(bullet).toBeGreaterThan(0)
-  expect(bullet).toBeLessThan(40)
-  for (const t of await rows(page).locator('[data-tc]').allTextContents()) expect(t).toBe('1+0')
+  await expect(rows(page).locator('[data-tc]')).toHaveText(Array<string>(bullet).fill('1+0'))
   await page.getByRole('group', { name: 'Result' }).getByRole('button', { name: /^(Lost|Loss)/ }).click()
   await expect(page).toHaveURL(/r=loss/)
-  const lost = await rows(page).count()
-  expect(lost).toBeLessThan(bullet)
-  for (const r of await rows(page).locator('[data-result]').all()) await expect(r).toHaveAttribute('data-result', 'loss')
+  // fewer rows, and every remaining one is a loss (the fixture's bullet games are all wins, so none may stay)
+  await expect(async () => expect(await rows(page).count()).toBeLessThan(bullet)).toPass()
+  await expect(rows(page).locator('[data-result]:not([data-result="loss"])')).toHaveCount(0)
+})
+
+test('a newline around a username does not make it a PGN', async ({ page }) => {
+  await page.goto('/')
+  await field(page).focus()
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', 'hikaru\n')
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  await expect(field(page)).toHaveValue('hikaru')
+  await expect(page.getByRole('button', { name: 'Find games' })).toBeVisible()
+  // typed, too
+  await field(page).fill('\nhikaru\n\n')
+  await expect(page.getByRole('button', { name: 'Find games' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0)
+  // a newline inside the text still does
+  await field(page).fill('1. e4 e5\n2. Nf3 Nc6')
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeVisible()
+})
+
+test('a search that finishes after the field changed does not navigate', async ({ page }) => {
+  await mockApi(page, {})
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  const headers = { 'Access-Control-Allow-Origin': '*' }
+  await page.route(`${CC_API}/slowpoke/games/archives`, async (route) => {
+    await gate
+    await route.fulfill({ status: 200, body: ccArchives('slowpoke', ['2026/10']), headers })
+  })
+  await page.route(`${CC_API}/slowpoke/games/2026/10`, (route) =>
+    route.fulfill({ status: 200, body: JSON.stringify(ccMonth('slowpoke', 2026, 10, 3)), headers }),
+  )
+  await page.goto('/')
+  await field(page).fill('slowpoke')
+  await page.getByRole('button', { name: 'Find games' }).click()
+  await expect(page.getByRole('button', { name: 'Find games' })).toBeDisabled()
+  await field(page).fill('slowpoke2')
+  release()
+  await expect(page.getByRole('button', { name: 'Find games' })).toBeEnabled()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(field(page)).toHaveValue('slowpoke2')
+})
+
+test('a filter that matches nothing stops after three pages and offers Load more', async ({ page }) => {
+  const months = ['2026/06', '2026/07', '2026/08', '2026/09', '2026/10']
+  const table: Parameters<typeof mockApi>[1] = { [`${CC_API}/quiet/games/archives`]: { body: ccArchives('quiet', months) } }
+  for (const m of months) {
+    const [y, mo] = m.split('/').map(Number) as [number, number]
+    const month = ccMonth('quiet', y, mo, 12)
+    table[`${CC_API}/quiet/games/${m}`] = { body: JSON.stringify({ games: month.games.filter((g) => g.time_class === 'blitz') }) }
+  }
+  const calls = await mockApi(page, table)
+  const pages = () => calls.filter((u) => /\/games\/\d{4}\/\d{2}$/.test(u)).length
+  await page.goto('/chesscom/quiet?tc=bullet')
+  await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No games match these filters' })).toBeVisible()
+  expect(pages()).toBe(3)
+  await page.getByRole('button', { name: 'Load more' }).click()
+  await expect.poll(pages).toBe(4)
+  await expect(page.getByRole('button', { name: 'Load more' })).toBeEnabled()
+  expect(pages()).toBe(4)
+  // clearing the filter shows rows and keeps scrolling on its own
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(rows(page).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+})
+
+test('Continue lists the five latest reviews and links to each', async ({ page }) => {
+  await page.goto('/')
+  await expect(field(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Continue' })).toHaveCount(0)
+  await page.evaluate(() => {
+    const now = Date.now()
+    const list = Array.from({ length: 7 }, (_, i) => ({
+      path: i === 1 ? '/review/pgn#abc' : `/review/lichess/game000${i}`,
+      white: `white${i}`,
+      black: `black${i}`,
+      result: i === 2 ? '' : '1–0',
+      openedAt: now - i * 86_400_000 * 2,
+    }))
+    localStorage.setItem('chessplain:reviews', JSON.stringify(list))
+  })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible()
+  const links = page.getByRole('region', { name: 'Continue' }).getByRole('link')
+  await expect(links).toHaveCount(5)
+  await expect(links.first()).toContainText('white0 – black0')
+  await expect(links.first()).toContainText('Lichess · today')
+  await expect(links.first()).toContainText('1–0')
+  await expect(links.nth(1)).toContainText('PGN')
+  await expect(links.nth(1)).toHaveAttribute('href', '/review/pgn#abc')
+  await expect(links.nth(2)).not.toContainText('–0')
+  await links.nth(3).click()
+  await expect(page).toHaveURL(/\/review\/lichess\/game0003$/)
 })
 
 test('scrolling to the bottom loads the next month', async ({ page }) => {
