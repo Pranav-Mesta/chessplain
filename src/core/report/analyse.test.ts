@@ -7,6 +7,8 @@ import { fixture } from '../tree/test-fixtures'
 import { mainline } from '../tree/tree'
 import { analyseGame, type GameReport } from './analyse'
 import { cache } from './cache'
+import { estimateRating, timeClassFromHeaders } from './rating'
+import { gameAccuracy } from '../math/winchance'
 
 const tree = parsePgn(fixture('opera'))
 const plies = mainline(tree).length
@@ -309,6 +311,35 @@ describe('analyseGame', () => {
     // the graph and accuracy use the same backed-up values: no dip after 15.Bxd7+
     expect(r.evals[29]!).toBeGreaterThanOrEqual(r.evals[28]! - 0.5)
     expect(r.evals[29]!).toBeGreaterThan(95)
+  })
+
+  it('rates the game from the raw per-position evals, like the Lichess calibration', async () => {
+    // White plays the engine's move every time; each child search reads 25 cp worse for White
+    // than the parent did (search noise). Backed up, nothing is lost; raw, every move costs a little.
+    const moves = mainline(tree)
+    const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
+    const e = new FakeEngine()
+    const raw: number[] = []
+    e.script = (_i, fen) => {
+      const i = fens.indexOf(fen)
+      const whiteToMove = i % 2 === 0
+      const whiteCp = whiteToMove ? 100 : 75
+      const cp = whiteToMove ? whiteCp : -whiteCp
+      raw[i] = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * whiteCp)) - 1)
+      const played = moves[i]?.uci ?? 'a2a3'
+      return [
+        { multipv: 1, depth: 10, score: { cp }, pv: [played] },
+        { multipv: 2, depth: 10, score: { cp: cp - 400 }, pv: ['h2h4'] },
+      ]
+    }
+    const r = await analyseGame(tree, e, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop })
+    raw[fens.length - 1] = 100 // 17.Rd8# mates
+    const rawWhite = gameAccuracy(raw, 'white')
+    expect(r.accuracy.white).toBeGreaterThan(rawWhite + 1)
+    const tc = timeClassFromHeaders(tree.headers)
+    const whiteMoves = Math.ceil(moves.length / 2)
+    expect(estimateRating(r.accuracy.white, tc, whiteMoves)).not.toBe(estimateRating(rawWhite, tc, whiteMoves))
+    expect(r.rating.white).toBe(estimateRating(rawWhite, tc, whiteMoves))
   })
 
   it('a move the parent liked but the continuation refutes is graded as a loss', async () => {

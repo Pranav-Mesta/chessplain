@@ -2,7 +2,7 @@ import { EngineError, type EngineClient, type EngineLine } from '../engine/engin
 import { explain } from '../coach/explain'
 import { backedUpWins } from '../grade/backup'
 import { classify, type Grade, type Graded, type MoveContext } from '../grade/grade'
-import { gameAccuracy, type Color } from '../math/winchance'
+import { gameAccuracy, winPercent, type Color } from '../math/winchance'
 import { mainline, playUci, positionFromFen, type GameTree, type NodeId } from '../tree/tree'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
@@ -53,6 +53,18 @@ const emptyCounts = (): Record<Grade, number> =>
 
 function sideToMove(fen: string): Color {
   return fen.split(' ')[1] === 'b' ? 'black' : 'white'
+}
+
+/**
+ * White win% of a position from its own best line (or the result when the game is over),
+ * not backed up. Used only for the game rating: see build().
+ */
+function rawWhiteWin(fen: string, lines: EngineLine[]): number {
+  const stm = sideToMove(fen)
+  const best = lines[0]
+  if (best) return winPercent(best.score, 'white', stm)
+  if (positionFromFen(fen)?.isCheckmate()) return stm === 'white' ? 0 : 100
+  return 50
 }
 
 /** gameAccuracy treats even indices as white's moves; mirror the evals when black moves first. */
@@ -143,12 +155,18 @@ function build(
   const complete = known === total
   let rating: GameReport['rating'] = { white: null, black: null }
   if (complete) {
+    // The rating table was fitted on Lichess evals, one per position from its own search, with
+    // no alternative lines to back up from. Rate like for like: accuracy over the raw evals.
+    const raw = accuracyOf(
+      fens.map((fen, i) => rawWhiteWin(fen, lines[i] ?? [])),
+      sideToMove(tree.rootFen),
+    )
     const tc = timeClassFromHeaders(tree.headers)
     const whiteFirst = sideToMove(tree.rootFen) === 'white'
     const whiteMoves = whiteFirst ? Math.ceil(moves.length / 2) : Math.floor(moves.length / 2)
     rating = {
-      white: estimateRating(accuracy.white, tc, whiteMoves),
-      black: estimateRating(accuracy.black, tc, moves.length - whiteMoves),
+      white: estimateRating(raw.white, tc, whiteMoves),
+      black: estimateRating(raw.black, tc, moves.length - whiteMoves),
     }
   }
   return {
