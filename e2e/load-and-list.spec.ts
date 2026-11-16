@@ -308,3 +308,15 @@ test('a page that fails to render shows the app’s error state', async ({ page 
   await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 })
+
+test('a paste of several games says the first one opens, and opens it', async ({ page }) => {
+  const two = `${fixture('pgn/opera.pgn')}\n\n${fixture('pgn/immortal.pgn')}`
+  await page.goto('/')
+  await field(page).fill(fixture('pgn/opera.pgn'))
+  await expect(page.getByText(/First of \d+ games/)).toHaveCount(0)
+  await field(page).fill(two)
+  await expect(page.getByRole('status').filter({ hasText: 'First of 2 games' })).toBeVisible()
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page).toHaveTitle(/Morphy/)
+})

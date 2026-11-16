@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fixture } from './test-fixtures'
-import { PgnError, parsePgn, toPgn } from './pgn'
+import { PgnError, parsePgn, pgnGameCount, toPgn } from './pgn'
 import { addMove, mainline } from './tree'
 
 const fx = fixture
@@ -29,5 +29,15 @@ describe('toPgn', () => {
 
   it('exports PgnError', () => {
     expect(new PgnError('x')).toBeInstanceOf(Error)
+  })
+})
+
+describe('pgnGameCount', () => {
+  it('counts the games parsePgn would read the first of', () => {
+    const opera = fixture('opera')
+    expect(pgnGameCount(opera)).toBe(1)
+    expect(pgnGameCount(`${opera}\n\n${fixture('immortal')}\n\n${fixture('evergreen')}\n`)).toBe(3)
+    expect(pgnGameCount('1. e4 e5 *')).toBe(1)
+    expect(pgnGameCount('')).toBe(0)
   })
 })

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEve
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { detect } from '../../core/data/detect'
 import { USERNAME_RE } from '../../core/data/http'
+import { pgnGameCount } from '../../core/tree/pgn'
 import { Shell } from '../app/Shell'
 import { useListStore } from '../games/listStore'
 import { SITE_NAME, isSite, type Site } from '../games/model'
@@ -95,6 +96,8 @@ export function LoadPage() {
   const detected = detect(value)
   // Stray leading or trailing newlines ("hikaru\n") don't make a PGN; a newline inside the text does.
   const pgnMode = detected.kind === 'pgn' || value.trim().includes('\n')
+  // parsePgn reviews the first game of several: say so.
+  const games = useMemo(() => (pgnMode ? pgnGameCount(value) : 1), [pgnMode, value])
   const showSite = !pgnMode && (detected.kind === 'username' || detected.kind === 'empty')
   const isGameLink = !pgnMode && (detected.kind === 'lichessGame' || detected.kind === 'chesscomGame')
   const ccGame = !pgnMode && detected.kind === 'chesscomGame'
@@ -346,6 +349,11 @@ export function LoadPage() {
               <button type="submit" className="btn btn-primary btn-lg" aria-busy={finding} disabled={finding}>
                 {pgnMode || isGameLink ? 'Review' : 'Find games'} <Icon name="arrow" size={18} />
               </button>
+              {games > 1 && (
+                <span className="load-note" role="status">
+                  First of {games} games
+                </span>
+              )}
             </div>
           )}
         </form>

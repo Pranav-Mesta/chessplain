@@ -20,7 +20,12 @@ export class PgnError extends Error {
   }
 }
 
-/** Parses the first game in `text` into a tree. Comments and annotations are dropped. */
+/** Number of games in `text` (parsePgn reads only the first). */
+export function pgnGameCount(text: string): number {
+  return parseChessopsPgn(text, emptyHeaders).filter((g) => g.headers.size > 0 || g.moves.children.length > 0).length
+}
+
+/** Parses the first game in `text` into a tree (see pgnGameCount). Comments and annotations are dropped. */
 export function parsePgn(text: string): GameTree {
   if (text.trim() === '') throw new PgnError('Empty PGN')
   const game = parseChessopsPgn(text, emptyHeaders)[0]

@@ -111,6 +111,10 @@
   margin-top: 12px;
   align-items: center;
 }
+.load-note {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
 .err-msg {
   margin-top: 12px;
   display: flex;
