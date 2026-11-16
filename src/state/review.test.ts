@@ -5,7 +5,7 @@ import type { GameReport, PlyReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
 import { parsePgn } from '../core/tree/pgn'
 import { ROOT, mainline, ucisTo, type GameTree } from '../core/tree/tree'
-import { createReviewStore } from './review'
+import { UNSAVED_KEY, createReviewStore, type PageEvents } from './review'
 
 const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *'
 let n = 0
@@ -35,7 +35,9 @@ class FakeEngine implements EngineClient {
   }
 }
 
-function setup(opts: { storage?: Pick<Storage, 'getItem' | 'setItem'> | null; saveDelayMs?: number } = {}) {
+function setup(
+  opts: { storage?: Pick<Storage, 'getItem' | 'setItem'> | null; saveDelayMs?: number; page?: PageEvents | null } = {},
+) {
   const engines: FakeEngine[] = []
   const store = createReviewStore({
     createEngine: () => {
@@ -45,6 +47,7 @@ function setup(opts: { storage?: Pick<Storage, 'getItem' | 'setItem'> | null; sa
     },
     storage: opts.storage === undefined ? null : opts.storage,
     saveDelayMs: opts.saveDelayMs ?? 0,
+    page: opts.page ?? null,
   })
   return { store, engines, get: store.getState }
 }
@@ -280,6 +283,51 @@ describe('persistence', () => {
     get().play('d2d4')
     await get().load(parsePgn(PGN), src())
     await vi.waitFor(async () => expect(await cache.getLines(`${s.kind}:${s.key}`)).toBeDefined())
+  })
+  it('writes a pending save when the page is hidden or goes away', async () => {
+    for (const leave of ['pagehide', 'hidden'] as const) {
+      const win = new EventTarget()
+      const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+      const { get } = setup({ saveDelayMs: 60_000, page: { window: win, document: doc, session: null } })
+      const s = src()
+      await get().load(tree, s)
+      get().play('d2d4')
+      if (leave === 'pagehide') win.dispatchEvent(new Event('pagehide'))
+      else {
+        doc.visibilityState = 'hidden'
+        doc.dispatchEvent(new Event('visibilitychange'))
+      }
+      await vi.waitFor(async () => {
+        const t = await cache.getLines(`${s.kind}:${s.key}`)
+        expect(t?.nodes['/d2d4']).toBeDefined()
+      })
+    }
+  })
+  it('restores lines written to the session as the page went away, though IndexedDB never got them', async () => {
+    const mem = new Map<string, string>()
+    const session = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+    }
+    const win = new EventTarget()
+    const page = { window: win, document: Object.assign(new EventTarget(), { visibilityState: 'visible' }), session }
+    const put = vi.spyOn(cache, 'putLines').mockResolvedValue() // the unload killed the write
+    const s = src()
+    try {
+      const a = setup({ saveDelayMs: 60_000, page })
+      await a.get().load(tree, s)
+      a.get().play('d2d4')
+      win.dispatchEvent(new Event('pagehide'))
+      expect(mem.get(UNSAVED_KEY)).toBeDefined()
+    } finally {
+      put.mockRestore()
+    }
+    const b = setup({ page })
+    await b.get().load(parsePgn(PGN), s)
+    expect(b.get().tree!.nodes['/d2d4']).toBeDefined()
+    expect(mem.has(UNSAVED_KEY)).toBe(false)
+    await vi.waitFor(async () => expect((await cache.getLines(`${s.kind}:${s.key}`))?.nodes['/d2d4']).toBeDefined())
   })
   it('ignores cached lines whose mainline differs', async () => {
     const s = src()

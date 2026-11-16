@@ -190,6 +190,21 @@ test('a reload inside a side line keeps the position and the line', async ({ pag
   await expect(current(page)).toHaveText(/Nf6/)
 })
 
+test('a reload right after a move keeps it', async ({ page }) => {
+  await open(page)
+  await press(page, 'ArrowRight', 5)
+  await drag(page, 'g8', 'f6')
+  await expect(current(page)).toHaveText(/Nf6/)
+  await press(page, 'ArrowLeft')
+  // the reload lands on this second line through ?line=; the first one only survives if saved
+  await drag(page, 'b8', 'c6')
+  await expect(current(page)).toHaveText(/Nc6/)
+  await page.reload() // inside the 300ms save debounce
+  await expect(current(page)).toHaveText(/Nc6/)
+  await expect(sideMoves(page)).toHaveCount(2)
+  await expect(sideMoves(page).filter({ hasText: /Nf6/ })).toHaveCount(1)
+})
+
 test.describe('report', () => {
   test.describe.configure({ retries: 1 })
   test('the finished report: accuracy, game rating, grade table, coach line and key moments', async ({ page }) => {

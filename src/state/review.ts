@@ -75,6 +75,33 @@ export interface ReviewOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null
   /** Debounce for saving side lines. Default 300ms; each play/deleteLine restarts the timer. */
   saveDelayMs?: number
+  /**
+   * Where the page signals it is going away (pagehide, visibilitychange to hidden): a pending
+   * side line save is written then, to IndexedDB and, since a write started while the page
+   * unloads may never commit, synchronously to `session`. Defaults to window, document and
+   * sessionStorage; null to ignore.
+   */
+  page?: PageEvents | null
+}
+
+export interface PageEvents {
+  window: Pick<EventTarget, 'addEventListener'>
+  document: Pick<EventTarget, 'addEventListener'> & { readonly visibilityState: string }
+  session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+}
+
+/** sessionStorage key of side lines written as the page went away: { key, tree } */
+export const UNSAVED_KEY = 'chessplain:unsaved-lines'
+
+function defaultPage(): PageEvents | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null
+  let session: PageEvents['session'] = null
+  try {
+    session = window.sessionStorage
+  } catch {
+    session = null
+  }
+  return { window, document, session }
 }
 
 export const SETTINGS_KEY = 'chessplain:settings'
@@ -165,6 +192,36 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
       pendingSave = null
       if (p) void cache.putLines(p.key, p.tree).catch(() => {})
     }
+    // A reload or a closed tab right after a move must not lose it.
+    const page = opts.page === undefined ? defaultPage() : opts.page
+    const leaving = () => {
+      const p = pendingSave
+      if (!p) return
+      try {
+        page?.session?.setItem(UNSAVED_KEY, JSON.stringify(p))
+      } catch {
+        // full or blocked: IndexedDB may still get it
+      }
+      flushSave()
+    }
+    page?.window.addEventListener('pagehide', leaving)
+    page?.document.addEventListener('visibilitychange', () => {
+      if (page.document.visibilityState === 'hidden') leaving()
+    })
+    /** Side lines for `key` written as the page last went away, moved into IndexedDB. */
+    const takeUnsaved = (key: string): GameTree | undefined => {
+      try {
+        const raw = page?.session?.getItem(UNSAVED_KEY)
+        if (!raw) return undefined
+        const p = JSON.parse(raw) as { key?: unknown; tree?: GameTree }
+        if (p.key !== key || !p.tree?.nodes) return undefined
+        page?.session?.removeItem(UNSAVED_KEY)
+        void cache.putLines(key, p.tree).catch(() => {})
+        return p.tree
+      } catch {
+        return undefined
+      }
+    }
     const scheduleSave = () => {
       const { source, tree } = get()
       if (!source || !tree) return
@@ -253,6 +310,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
           cached = undefined
         }
         if (token !== loadToken) return
+        cached = takeUnsaved(gameKey(source)) ?? cached
         // Side lines are only valid for the exact same game.
         // ...and only if nothing (a play(), say) changed the tree while the read was pending.
         if (cached && get().tree === tree && mainlineUcis(cached) === mainlineUcis(tree)) set({ tree: cached })
