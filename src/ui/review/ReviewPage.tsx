@@ -56,8 +56,9 @@ export function ReviewPage() {
     return { kind: 'pgn', hash: h, key: `p:${h}` }
   }, [pathname, hash, gameId, username])
   // GameRow passes the list's player; on a chess.com route the URL names them too.
-  const from = (state as { username?: string } | null)?.username ?? (route.kind === 'chesscom' ? route.username : undefined)
-  return <Review key={route.key} route={route} player={from?.toLowerCase()} />
+  const listed = (state as { username?: string } | null)?.username
+  const from = listed ?? (route.kind === 'chesscom' ? route.username : undefined)
+  return <Review key={route.key} route={route} player={from?.toLowerCase()} fromList={listed !== undefined} />
 }
 
 /* -------------------------------------------------------------------- boot */
@@ -406,7 +407,7 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
 
 /* -------------------------------------------------------------------- page */
 
-function Review({ route, player }: { route: Route; player: string | undefined }) {
+function Review({ route, player, fromList }: { route: Route; player: string | undefined; fromList: boolean }) {
   const [boot, retry] = useBoot(route, player)
   const navigate = useNavigate()
   const progress = useReview((s) => s.progress)
@@ -431,17 +432,27 @@ function Review({ route, player }: { route: Route; player: string | undefined })
 
   const listTo =
     route.kind === 'chesscom' ? `/chesscom/${route.username}` : route.kind === 'lichess' && player ? `/lichess/${player}` : '/'
-  const back = {
-    to: listTo,
-    label: listTo === '/' ? 'Load' : 'Games',
-    onClick: (e: { preventDefault(): void }) => {
-      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
-      if (idx > 0) {
-        e.preventDefault()
-        void navigate(-1)
+  // Moves step with replaceState, so the entry's index is the one the page opened on.
+  const inApp = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
+  const back = inApp
+    ? {
+        // History back: named after the list only when the game was opened from it.
+        to: listTo,
+        label: fromList ? 'Games' : 'Back',
+        onClick: (e: { preventDefault(): void }) => {
+          e.preventDefault()
+          void navigate(-1)
+        },
       }
-    },
-  }
+    : {
+        // Opened directly: up to the game's list (or the load page), in place of this entry.
+        to: listTo,
+        label: listTo === '/' ? 'Load' : 'Games',
+        onClick: (e: { preventDefault(): void }) => {
+          e.preventDefault()
+          void navigate(listTo, { replace: true })
+        },
+      }
 
   if (boot.phase === 'error') {
     const site = route.kind === 'pgn' ? '' : SITE[route.kind]

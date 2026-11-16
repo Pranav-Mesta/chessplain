@@ -381,6 +381,39 @@ test('a Lichess game shows its players and opens from the list on the searched p
   await expect(page).toHaveURL(/\/lichess\/penguingim1$/)
 })
 
+test('the phone back button says where it leads and goes there', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await mockApi(page, {
+    'https://lichess.org/api/games/user/penguingim1?': { body: fixture('api/lichess-games.ndjson') },
+  })
+  const backBtn = page.locator('.tb-back')
+  const idx = () => page.evaluate(() => (history.state as { idx?: number } | null)?.idx ?? 0)
+
+  // opened directly: up to the load page, replacing the review
+  await open(page)
+  await expect(backBtn).toHaveAttribute('aria-label', 'Load')
+  await backBtn.click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(await idx()).toBe(0)
+
+  // from the load page: history back, labelled neutrally
+  await page.getByRole('textbox', { name: 'Username, game link or PGN' }).fill(OPERA)
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(board(page)).toBeVisible()
+  await expect(backBtn).toHaveAttribute('aria-label', 'Back')
+  await backBtn.click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(await idx()).toBe(0)
+
+  // from the list: history back, labelled by the list
+  await page.goto('/lichess/penguingim1')
+  await page.locator('[data-row]').filter({ hasText: 'Sulfur64' }).click()
+  await expect(page).toHaveURL(/\/review\/lichess\/BLyW4wWB$/)
+  await expect(backBtn).toHaveAttribute('aria-label', 'Games')
+  await backBtn.click()
+  await expect(page).toHaveURL(/\/lichess\/penguingim1$/)
+})
+
 test('a broken link says so and offers a way on', async ({ page }) => {
   const good = lz.compressToEncodedURIComponent(OPERA)
   // garbage, empty, truncated (lz returns null or junk), and a non-PGN payload
