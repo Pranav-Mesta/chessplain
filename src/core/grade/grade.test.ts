@@ -48,14 +48,14 @@ function opera() {
 describe('gradeForLoss', () => {
   it.each([
     [0, 'excellent'],
-    [2.9, 'excellent'],
-    [3, 'good'],
+    [1.9, 'excellent'],
+    [2, 'good'],
     [4.9, 'good'],
     [5, 'inaccuracy'],
-    [8.9, 'inaccuracy'],
-    [9, 'mistake'],
-    [21.9, 'mistake'],
-    [22, 'blunder'],
+    [9.9, 'inaccuracy'],
+    [10, 'mistake'],
+    [19.9, 'mistake'],
+    [20, 'blunder'],
     [60, 'blunder'],
   ] as const)('%d → %s', (loss, grade) => {
     expect(gradeForLoss(loss)).toBe(grade)
@@ -82,11 +82,12 @@ describe('classify', () => {
   })
 
   it.each([
-    [2.9, 'excellent'],
+    [1.9, 'excellent'],
+    [2.5, 'good'],
     [4.9, 'good'],
-    [8.9, 'inaccuracy'],
-    [21.9, 'mistake'],
-    [22.5, 'blunder'],
+    [9.9, 'inaccuracy'],
+    [19.9, 'mistake'],
+    [20.5, 'blunder'],
   ] as const)('non-best move losing %d → %s', (loss, grade) => {
     const g = classify(quiet('e1d2', loss))
     expect(g.grade).toBe(grade)
@@ -166,6 +167,15 @@ describe('great', () => {
     const ctx = critical(QUIET, 'e2e4', {}, 60)
     ctx.before[0] = line(1, { cp: cpFor(85) }, ['e2e4'])
     expect(classify(ctx).grade).toBe('best')
+  })
+
+  it('Chess.com: losing to equal, and equal to winning → great', () => {
+    const losingToEqual = critical(QUIET, 'e2e4', {}, 20)
+    losingToEqual.before[0] = line(1, { cp: cpFor(50) }, ['e2e4'])
+    expect(classify(losingToEqual).grade).toBe('great')
+    const equalToWinning = critical(QUIET, 'e2e4', {}, 50)
+    equalToWinning.before[0] = line(1, { cp: cpFor(80) }, ['e2e4'])
+    expect(classify(equalToWinning).grade).toBe('great')
   })
 
   it('forcing mate when the second line is merely winning → great; completely winning → best', () => {

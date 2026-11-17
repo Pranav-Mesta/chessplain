@@ -16,7 +16,7 @@
 - Static hosting only (Cloudflare Pages). `public/_headers` sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
 - Engine: `stockfish-19-lite.js` when `crossOriginIsolated`, else `stockfish-19-lite-single.js`. Default depth 16 multi-threaded, 12 single-threaded. MultiPV 2.
 - Win% = `50 + 50*(2/(1+exp(-0.00368208*cp)) - 1)`. Move accuracy = `103.1668*exp(-0.04354*Δwin) - 3.1669`, clamped 0–100.
-- Grade thresholds on win% lost: Best (engine top move), Excellent < 3, Good < 5, Inaccuracy < 9, Mistake < 22, Blunder ≥ 22. Great: next-best loses ≥ 10. Brilliant, Miss, Book per spec.
+- Grade thresholds on win% lost: Best (engine top move), Excellent < 2, Good < 5, Inaccuracy < 10, Mistake < 20, Blunder ≥ 20 (Chess.com's bands; was 3/5/9/22 before 2026-11-18). Great: next-best loses ≥ 10. Brilliant, Miss, Book per spec.
 - Routes: `/`, `/:site/:username`, `/review/lichess/:gameId`, `/review/chesscom/:username/:gameId`, `/review/pgn#<lz>`. Move stepping uses `replaceState`.
 - Copy: no taglines, helper text or eyebrow labels (owner's standing rule).
 - UI work (Tasks 12–14) is blocked until the owner approves the art direction and mockups from Task 11.

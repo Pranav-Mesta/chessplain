@@ -46,12 +46,19 @@ export interface Graded {
   bestUci: string
 }
 
+// Chess.com's published bands of expected points lost (support article 8572705), as win%:
+// Excellent under 2, Good under 5, Inaccuracy under 10, Mistake under 20, Blunder 20 or more.
+const EXCELLENT_MAX = 2
+const GOOD_MAX = 5
+const INACCURACY_MAX = 10
+const MISTAKE_MAX = 20
+
 /** Grade for a non-best move by win% lost. */
 export function gradeForLoss(loss: number): Grade {
-  if (loss < 3) return 'excellent'
-  if (loss < 5) return 'good'
-  if (loss < 9) return 'inaccuracy'
-  if (loss < 22) return 'mistake'
+  if (loss < EXCELLENT_MAX) return 'excellent'
+  if (loss < GOOD_MAX) return 'good'
+  if (loss < INACCURACY_MAX) return 'inaccuracy'
+  if (loss < MISTAKE_MAX) return 'mistake'
   return 'blunder'
 }
 
@@ -59,12 +66,14 @@ export function gradeForLoss(loss: number): Grade {
 const BRILLIANT_MAX_WIN_BEFORE = 97
 const GREAT_GAP = 10
 // The second line leaving the mover at least this well off means the move was not critical.
+// With the gap, this also covers Chess.com's other great moves: losing to equal, and equal
+// (at most 60%) to winning, where the best other line would not.
 const GREAT_MAX_SECOND_WIN = 60
 // ...unless the move forces mate and the second line does not: then only a second line that is
 // completely winning (WintrChess's 700 centipawns, about 93%) makes finding the mate uncritical.
 const GREAT_MAX_SECOND_WIN_VS_MATE = 93
 const MISS_MIN_LOSS = 5
-// With backed-up values, best changes hands only by more than noise (the excellent band):
+// With backed-up values, best changes hands only by more than engine noise (3 win%):
 // a move the engine did not rank first is best when the game's continuation shows it beating
 // the engine's first line by this much, and the engine's first choice stops being best when
 // the continuation shows another line beating it by this much.
@@ -167,7 +176,7 @@ export function classify(ctx: MoveContext, facts: BoardFacts = new BoardFacts(ct
   if (facts.forced) return out('best')
 
   if (
-    (isBest || winLoss < 3) &&
+    (isBest || winLoss < EXCELLENT_MAX) &&
     winBefore <= BRILLIANT_MAX_WIN_BEFORE &&
     winAfter >= 50 &&
     facts.sacrifice

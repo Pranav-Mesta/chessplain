@@ -110,8 +110,8 @@ Username not found, no games, private/unavailable game, rate limited (retry with
 ## Grading & accuracy
 
 - Win% from centipawns (Lichess formula): `50 + 50·(2/(1+e^(−0.00368208·cp)) − 1)`.
-- Grade by win% lost vs engine best (thresholds per chessitup): Best (top move), Excellent < 3%, Good < 5%, Inaccuracy < 9%, Mistake < 22%, Blunder ≥ 22%.
-- Great: only move — next-best loses ≥ 10% win chance. Brilliant: sound sacrifice (adapt WintrChess logic). Miss: opponent erred and the reply failed to punish. Book: position in opening dataset.
+- Grade by win% lost vs engine best, using Chess.com's published expected-points bands (changed from chessitup's 3/5/9/22 on 2026-11-18 at the owner's request): Best (top move), Excellent < 2%, Good < 5%, Inaccuracy < 10%, Mistake < 20%, Blunder ≥ 20%. Chess.com's rating-dependent win curve is private, so the Lichess curve stands in for it.
+- Great: only move — next-best loses ≥ 10% win chance and leaves the mover under 60%. This also covers Chess.com's other great moves, losing → equal and equal → winning. Brilliant: sound sacrifice (adapt WintrChess logic). Miss: opponent erred and the reply failed to punish. Book: position in opening dataset.
 - Move accuracy `103.1668·e^(−0.04354·Δwin%) − 3.1669`, game accuracy = Lichess blend of volatility-weighted mean and harmonic mean.
 - Default depth 16 with multi-threaded Stockfish, 12 on the single-threaded fallback (builder's call: aims for a 40-move game in roughly a minute on a mid-range phone), tunable in settings. MultiPV 2 for "great/only move" detection. Grades stream in with visible progress; no two-pass re-grading in v1.
 
