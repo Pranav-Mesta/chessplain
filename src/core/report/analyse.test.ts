@@ -5,7 +5,7 @@ import { EngineError } from '../engine/engine'
 import { parsePgn } from '../tree/pgn'
 import { fixture } from '../tree/test-fixtures'
 import { mainline } from '../tree/tree'
-import { analyseGame, type GameReport } from './analyse'
+import { analyseGame, yieldToEventLoop, type GameReport } from './analyse'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 import { gameAccuracy } from '../math/winchance'
@@ -457,5 +457,28 @@ describe('analyseGame', () => {
     await expect(
       analyseGame(tree, e, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop }),
     ).rejects.toBeInstanceOf(EngineError)
+  })
+})
+
+describe('yieldToEventLoop', () => {
+  it('yields through a MessageChannel, not a timer that a hidden tab throttles', async () => {
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      await yieldToEventLoop()
+      expect(timer).not.toHaveBeenCalled()
+    } finally {
+      timer.mockRestore()
+    }
+  })
+  it('falls back to a timer without MessageChannel', async () => {
+    vi.stubGlobal('MessageChannel', undefined)
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      await yieldToEventLoop()
+      expect(timer).toHaveBeenCalledTimes(1)
+    } finally {
+      timer.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })
