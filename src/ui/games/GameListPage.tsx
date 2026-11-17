@@ -57,15 +57,16 @@ function GameList({ site, username }: { site: Site; username: string }) {
 
   // Pages in a row that added no visible rows. After MAX_DRY the scroll stops fetching on its own
   // (a filter that matches nothing would otherwise walk back month after month) and a button takes over.
-  const [dry, setDry] = useState(0)
+  // Counted during render (state adjusted while rendering), not in an effect: the commit that shows
+  // the MAX_DRY-th dry page must already be paused, or its observer can fetch one page more.
   const filterKey = params.toString()
-  const seen = useRef({ games: entry.games.length, visible: visible.length, filterKey })
-  useEffect(() => {
-    const p = seen.current
-    seen.current = { games: entry.games.length, visible: visible.length, filterKey }
-    if (p.filterKey !== filterKey) setDry(0)
-    else if (entry.games.length > p.games) setDry((d) => (visible.length > p.visible ? 0 : d + 1))
-  }, [entry.games.length, visible.length, filterKey])
+  const [dryTrack, setDryTrack] = useState({ games: entry.games.length, visible: visible.length, filterKey, dry: 0 })
+  let dry = dryTrack.dry
+  if (dryTrack.games !== entry.games.length || dryTrack.visible !== visible.length || dryTrack.filterKey !== filterKey) {
+    if (dryTrack.filterKey !== filterKey) dry = 0
+    else if (entry.games.length > dryTrack.games) dry = visible.length > dryTrack.visible ? 0 : dry + 1
+    setDryTrack({ games: entry.games.length, visible: visible.length, filterKey, dry })
+  }
   const paused = dry >= MAX_DRY
 
   // Infinite scroll: a sentinel below the rows asks for the next page as it nears the viewport.
