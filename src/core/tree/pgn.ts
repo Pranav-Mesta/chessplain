@@ -20,9 +20,58 @@ export class PgnError extends Error {
   }
 }
 
-/** Number of games in `text` (parsePgn reads only the first). */
+const CONTENT = /[a-h][1-8]|[O0]-[O0]|--|1-0|0-1|1\/2-1\/2/
+
+/**
+ * Number of games in `text` (parsePgn reads only the first), counted the way the chessops
+ * parser splits them (a blank line after movetext ends a game; games with neither headers nor
+ * moves don't count) but without parsing: the load field runs it on every keystroke.
+ */
 export function pgnGameCount(text: string): number {
-  return parseChessopsPgn(text, emptyHeaders).filter((g) => g.headers.size > 0 || g.moves.children.length > 0).length
+  let games = 0
+  let state: 'pre' | 'headers' | 'moves' | 'comment' = 'pre'
+  let content = false
+  const end = () => {
+    if (content) games++
+    content = false
+    state = 'pre'
+  }
+  /** Movetext: comments skipped, a ';' ends the line. Returns the state the line leaves. */
+  const moves = (rest: string): 'moves' | 'comment' => {
+    for (;;) {
+      const at = rest.search(/[{;]/)
+      if (CONTENT.test(at < 0 ? rest : rest.slice(0, at))) content = true
+      if (at < 0 || rest[at] === ';') return 'moves'
+      const close = rest.indexOf('}', at)
+      if (close < 0) return 'comment'
+      rest = rest.slice(close + 1)
+    }
+  }
+  for (const line of text.split(/\r?\n/)) {
+    if (state === 'comment') {
+      const close = line.indexOf('}')
+      if (close < 0) continue
+      state = moves(line.slice(close + 1))
+      continue
+    }
+    const blank = line.trim() === ''
+    if (line.startsWith('%')) continue
+    if (state === 'pre') {
+      if (blank) continue
+      state = 'headers'
+    }
+    if (state === 'headers') {
+      const bare = line.replace(/^(\s*\[[A-Za-z0-9][^\]]*\])+/, '')
+      if (bare !== line) content = true
+      if (bare.trim() === '') continue
+      state = moves(bare)
+      continue
+    }
+    if (blank) end()
+    else state = moves(line)
+  }
+  if (state !== 'pre') end()
+  return games
 }
 
 /** Parses the first game in `text` into a tree (see pgnGameCount). Comments and annotations are dropped. */
