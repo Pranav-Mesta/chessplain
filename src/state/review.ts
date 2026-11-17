@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { createEngine as realCreateEngine, type EngineClient, type EngineLine } from '../core/engine/engine'
 import { MIN_DEPTH, analyseGame, type GameReport } from '../core/report/analyse'
-import { cache } from '../core/report/cache'
+import { cache, type SavedLines } from '../core/report/cache'
 import { KEY_GRADES } from '../core/grade/keys'
 import {
   ROOT,
@@ -162,7 +162,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
   let loadToken = 0
   let liveToken = 0
   let saveTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingSave: { key: string; tree: GameTree } | null = null
+  let pendingSave: { key: string; tree: GameTree; at: number } | null = null
 
   const initial = (): ReviewState => ({
     source: null,
@@ -181,15 +181,43 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
 
   const store = createStore<ReviewStore>()((set, get) => {
     // ---- side line persistence ------------------------------------------
+    // A reload or a closed tab right after a move must not lose it: as the page goes away the
+    // pending save is also copied to the session (an IndexedDB write started then may never
+    // commit). Every save carries a stamp; the copy is dropped once IndexedDB holds that save
+    // or a newer one, and a load uses it only when it is newer than what IndexedDB holds.
+    const page = opts.page === undefined ? defaultPage() : opts.page
+    type Unsaved = { key: string; tree: GameTree; at: number }
+    const readUnsaved = (): Unsaved | null => {
+      try {
+        const raw = page?.session?.getItem(UNSAVED_KEY)
+        if (!raw) return null
+        const p = JSON.parse(raw) as Partial<Unsaved>
+        return typeof p.key === 'string' && typeof p.at === 'number' && p.tree?.nodes ? (p as Unsaved) : null
+      } catch {
+        return null
+      }
+    }
+    const dropUnsaved = (key: string, upTo: number) => {
+      const u = readUnsaved()
+      if (!u || (u.key === key && u.at <= upTo)) {
+        try {
+          page?.session?.removeItem(UNSAVED_KEY)
+        } catch {
+          // blocked: a stale copy loses to the newer stamp in IndexedDB anyway
+        }
+      }
+    }
     const flushSave = () => {
       if (saveTimer) clearTimeout(saveTimer)
       saveTimer = null
       const p = pendingSave
       pendingSave = null
-      if (p) void cache.putLines(p.key, p.tree).catch(() => {})
+      if (p)
+        void cache
+          .putLines(p.key, p.tree, p.at)
+          .then(() => dropUnsaved(p.key, p.at))
+          .catch(() => {})
     }
-    // A reload or a closed tab right after a move must not lose it.
-    const page = opts.page === undefined ? defaultPage() : opts.page
     const leaving = () => {
       const p = pendingSave
       if (!p) return
@@ -204,24 +232,31 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     page?.document.addEventListener('visibilitychange', () => {
       if (page.document.visibilityState === 'hidden') leaving()
     })
-    /** Side lines for `key` written as the page last went away, moved into IndexedDB. */
-    const takeUnsaved = (key: string): GameTree | undefined => {
-      try {
-        const raw = page?.session?.getItem(UNSAVED_KEY)
-        if (!raw) return undefined
-        const p = JSON.parse(raw) as { key?: unknown; tree?: GameTree }
-        if (p.key !== key || !p.tree?.nodes) return undefined
-        page?.session?.removeItem(UNSAVED_KEY)
-        void cache.putLines(key, p.tree).catch(() => {})
-        return p.tree
-      } catch {
+    /**
+     * Side lines for `key` copied to the session as the page last went away, when newer than
+     * the IndexedDB copy stamped `savedAt` (then moved into IndexedDB); a copy for `key` is
+     * dropped either way.
+     */
+    const takeUnsaved = (key: string, savedAt: number): GameTree | undefined => {
+      const u = readUnsaved()
+      if (!u || u.key !== key) return undefined
+      if (u.at <= savedAt) {
+        dropUnsaved(key, u.at)
         return undefined
       }
+      void cache
+        .putLines(key, u.tree, u.at)
+        .then(() => dropUnsaved(key, u.at))
+        .catch(() => {})
+      return u.tree
     }
+    let stamp = 0
+    /** Save stamps: increasing within the page, and past every earlier page's (wall clock). */
+    const nextStamp = () => (stamp = Math.max(stamp + 1, Date.now()))
     const scheduleSave = () => {
       const { source, tree } = get()
       if (!source || !tree) return
-      pendingSave = { key: gameKey(source), tree }
+      pendingSave = { key: gameKey(source), tree, at: nextStamp() }
       if (saveTimer) clearTimeout(saveTimer)
       saveTimer = setTimeout(flushSave, saveDelay)
     }
@@ -299,14 +334,14 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
         engine = opts.createEngine()
         const settings = saved.depth === undefined ? { ...get().settings, depth: engine.defaultDepth } : get().settings
         set({ ...initial(), settings, source, tree, orientation: get().orientation, engineFlavor: engine.flavor })
-        let cached: GameTree | undefined
+        let cached: SavedLines | undefined
         try {
           cached = await cache.getLines(gameKey(source))
         } catch {
           cached = undefined
         }
         if (token !== loadToken) return
-        cached = takeUnsaved(gameKey(source)) ?? cached
+        cached = takeUnsaved(gameKey(source), cached?.savedAt ?? 0) ?? cached
         // Side lines are only valid for the exact same game.
         // ...and only if nothing (a play(), say) changed the tree while the read was pending.
         // The loaded game's own variations stay; the saved user lines join them.

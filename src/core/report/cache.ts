@@ -4,7 +4,7 @@ import type { GameReport } from './analyse'
 
 interface ChessplainDB extends DBSchema {
   reports: { key: string; value: GameReport }
-  lines: { key: string; value: GameTree }
+  lines: { key: string; value: SavedLines }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChessplainDB>> | undefined
@@ -18,6 +18,9 @@ function db() {
   })
   return dbPromise
 }
+
+/** A game's tree with its user side lines, stamped with when it was saved (ms, monotonic per page). */
+export type SavedLines = GameTree & { savedAt?: number }
 
 const reportKey = (gameKey: string, depth: number) => `${gameKey}@${depth}`
 
@@ -35,10 +38,10 @@ export const cache = {
     await tx.done
   },
   /** User side lines for a game. */
-  async getLines(gameKey: string): Promise<GameTree | undefined> {
+  async getLines(gameKey: string): Promise<SavedLines | undefined> {
     return (await db()).get('lines', gameKey)
   },
-  async putLines(gameKey: string, tree: GameTree): Promise<void> {
-    await (await db()).put('lines', tree, gameKey)
+  async putLines(gameKey: string, tree: GameTree, savedAt?: number): Promise<void> {
+    await (await db()).put('lines', savedAt === undefined ? tree : { ...tree, savedAt }, gameKey)
   },
 }
