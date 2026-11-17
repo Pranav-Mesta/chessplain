@@ -73,6 +73,12 @@ describe('writeCursor', () => {
 })
 
 describe('shareUrl', () => {
+  it('links the analysis board to its line', () => {
+    const { tree: t2, id } = addMove(tree, '/e2e4', 'c7c5')
+    expect(shareUrl({ source: { kind: 'analysis', key: 'board' }, tree: t2, cursor: id }, 'https://x.y')).toBe(
+      'https://x.y/analysis?line=e2e4,c7c5',
+    )
+  })
   it('shares a pgn game without side lines; ?line= names the side line', () => {
     const { tree: t2, id } = addMove(tree, '/e2e4', 'c7c5')
     const url = shareUrl({ source: { kind: 'pgn', key: 'k' }, tree: t2, cursor: id }, 'https://x.y')

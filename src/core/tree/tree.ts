@@ -1,6 +1,6 @@
 import { Chess, castlingSide, normalizeMove } from 'chessops/chess'
 import type { Position } from 'chessops/chess'
-import { makeFen, parseFen } from 'chessops/fen'
+import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen'
 import { makeSanAndPlay } from 'chessops/san'
 import type { Move } from 'chessops/types'
 import { kingCastlesTo, makeSquare, makeUci, parseUci } from 'chessops/util'
@@ -92,6 +92,11 @@ export function childId(parent: NodeId, uci: string): NodeId {
   return parent + '/' + uci
 }
 
+/** A game with no moves yet, from the standard starting position. */
+export function emptyTree(): GameTree {
+  return { nodes: { [ROOT]: rootNode(INITIAL_FEN) }, rootFen: INITIAL_FEN, headers: {} }
+}
+
 export function rootNode(fen: string): MoveNode {
   return {
     id: ROOT,
@@ -121,8 +126,17 @@ export function mainline(tree: GameTree): MoveNode[] {
   return out
 }
 
-/** Adds a move after `at`, or returns the existing child with the same uci. Throws on illegal moves. */
-export function addMove(tree: GameTree, at: NodeId, uci: string): { tree: GameTree; id: NodeId } {
+/**
+ * Adds a move after `at`, or returns the existing child with the same uci. Throws on illegal moves.
+ * With `extendMainline` (the analysis board), the first move played after the end of the main
+ * line continues it; any other move is a side line.
+ */
+export function addMove(
+  tree: GameTree,
+  at: NodeId,
+  uci: string,
+  opts: { extendMainline?: boolean } = {},
+): { tree: GameTree; id: NodeId } {
   const parent = tree.nodes[at]
   if (!parent) throw new Error(`unknown node: ${at}`)
   // Normalise first so king-to-rook castling (e1h1) maps to the same node as e1g1.
@@ -137,7 +151,8 @@ export function addMove(tree: GameTree, at: NodeId, uci: string): { tree: GameTr
     san: played.san,
     uci: played.uci,
     fen: played.fen,
-    mainline: false,
+    mainline:
+      opts.extendMainline === true && parent.mainline && !parent.children.some((c) => tree.nodes[c]?.mainline),
     userAdded: true,
   }
   return {

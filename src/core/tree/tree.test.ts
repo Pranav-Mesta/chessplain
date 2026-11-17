@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { fixture } from './test-fixtures'
 import { PgnError, parsePgn } from './pgn'
 import {
+  ROOT,
   addMove,
   deleteLine,
+  emptyTree,
   mainline,
   nav,
   pathFromUcis,
@@ -104,6 +106,20 @@ describe('parsePgn', () => {
 })
 
 describe('addMove', () => {
+  it('extendMainline: the first move after the main line continues it, the rest are side lines', () => {
+    const a = addMove(emptyTree(), ROOT, 'e2e4', { extendMainline: true })
+    const b = addMove(a.tree, a.id, 'e7e5', { extendMainline: true })
+    const side = addMove(b.tree, a.id, 'c7c5', { extendMainline: true })
+    const t = side.tree
+    expect(mainline(t).map((m) => m.uci)).toEqual(['e2e4', 'e7e5'])
+    expect(nd(t, side.id).mainline).toBe(false)
+    // a move after a side line stays a side line
+    const deeper = addMove(t, side.id, 'g1f3', { extendMainline: true })
+    expect(nd(deeper.tree, deeper.id).mainline).toBe(false)
+    // every move played is the user's, so it can be deleted
+    expect(nd(t, a.id).userAdded).toBe(true)
+  })
+
   it('adds a user side line without touching the mainline', () => {
     const t = opera()
     const before = operaUcis()

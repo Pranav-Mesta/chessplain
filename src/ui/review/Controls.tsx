@@ -10,7 +10,7 @@ import { review, useReview } from './useReview'
  * sheet. The buttons call the same store actions as the keys, and stay enabled:
  * at either end of a line they simply do nothing.
  */
-export function Controls() {
+export function Controls({ keyMoments = true }: { keyMoments?: boolean }) {
   const tree = useReview((s) => s.tree)
   const cursor = useReview((s) => s.cursor)
   const report = useReview((s) => s.report)
@@ -48,6 +48,7 @@ export function Controls() {
       <button type="button" className="cbtn" aria-label="End" aria-disabled={atEnd} onClick={a.end}>
         <Icon name="last" size={22} />
       </button>
+      {keyMoments && (
       <div className="kgrp">
         <button
           type="button"
@@ -70,6 +71,7 @@ export function Controls() {
           <span className="key-text">Next key moment</span>
         </button>
       </div>
+      )}
     </div>
   )
 }

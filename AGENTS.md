@@ -10,7 +10,7 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `scripts/copy-engine.mjs`, `scripts/build-openings.mjs` (Task 5), `scripts/calibrate-rating.mjs`
 - `src/core/math`, `src/core/tree`, `src/core/engine`, `src/core/book`, `src/core/grade`, `src/core/coach`, `src/core/report`, `src/core/data`
 - `src/state/review.ts`, `src/state/url.ts`
-- `src/ui/app` (router, shell, theme), `src/ui/load` (load page, recent players, `chessplain:reviews` Continue index), `src/ui/games` (list + cached list store), `src/ui/feedback`, `src/ui/review` (lazy-loaded review page: chessground board, panel tabs, keys; components read the store through `useReview` and keep no cursor), `src/ui/icons`
+- `src/ui/app` (router, shell, theme), `src/ui/load` (load page, recent players, `chessplain:reviews` Continue index), `src/ui/games` (list + cached list store), `src/ui/feedback`, `src/ui/review` (lazy-loaded review page: chessground board, panel tabs, keys; components read the store through `useReview` and keep no cursor), `AnalysisPage.tsx` (`/analysis`, the free board: same store with an `analysis` source, no report, nothing saved, moves live in `?line=`), `src/ui/icons`
 - `tests/fixtures/`
 - `e2e/` Playwright tests; `end-to-end.spec.ts` runs the whole journey on the production build (`vite preview`)
 

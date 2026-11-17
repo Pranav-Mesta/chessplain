@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Outlet, RouterProvider, ScrollRestoration, createBrowserRouter } from 'react-router'
+import { Outlet, RouterProvider, ScrollRestoration, createBrowserRouter, useLocation } from 'react-router'
 import { GameListPage } from '../games/GameListPage'
 import { LoadPage } from '../load/LoadPage'
 import { NotFound } from './NotFound'
@@ -22,6 +22,24 @@ function Root() {
  * renders nothing at all instead of the route's errorElement.
  */
 const ReviewPage = lazy(() => import('../review/ReviewPage').then((m) => ({ default: m.ReviewPage })))
+
+const AnalysisPage = lazy(() => import('../review/AnalysisPage').then((m) => ({ default: m.AnalysisPage })))
+
+/** Keyed by history entry: opening Analysis again (from the top bar, say) starts a fresh board. */
+function Analysis() {
+  const { key } = useLocation()
+  return (
+    <Suspense
+      fallback={
+        <Shell docTitle="Analysis" busy>
+          {null}
+        </Shell>
+      }
+    >
+      <AnalysisPage key={key} />
+    </Suspense>
+  )
+}
 
 const review = {
   element: (
@@ -49,6 +67,7 @@ export const router = createBrowserRouter([
       { path: '/review/lichess/:gameId', ...review },
       { path: '/review/chesscom/:username/:gameId', ...review },
       { path: '/review/pgn', ...review },
+      { path: '/analysis', element: <Analysis />, errorElement: <RouteError /> },
       { path: '*', element: <NotFound /> },
     ],
   },

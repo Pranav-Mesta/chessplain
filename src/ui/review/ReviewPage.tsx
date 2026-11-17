@@ -186,7 +186,7 @@ function useBoot(route: Route, player: string | undefined): [Boot, () => void] {
 }
 
 /** A failed report or live search: reload the game into a fresh engine, keep the cursor and side lines. */
-async function restartEngine() {
+export async function restartEngine() {
   const s = review.getState()
   const { tree, source, cursor } = s
   if (!tree || !source) return
@@ -197,7 +197,7 @@ async function restartEngine() {
 
 /* ------------------------------------------------------------------- utils */
 
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const [m, setM] = useState(() => globalThis.matchMedia?.(query).matches ?? false)
   useEffect(() => {
     const mq = globalThis.matchMedia?.(query)
@@ -210,7 +210,7 @@ function useMedia(query: string): boolean {
   return m
 }
 
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
     return true
@@ -234,7 +234,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** Move and capture sounds for single steps, once the page has had a user gesture. */
-function useMoveSounds() {
+export function useMoveSounds() {
   useEffect(
     () =>
       review.subscribe((s, p) => {
@@ -253,7 +253,7 @@ function useMoveSounds() {
 
 const ROLE: Record<string, string> = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
 
-function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: GameInfo }) {
+export function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: GameInfo }) {
   const fen = useReview((s) => (s.tree ? s.tree.nodes[s.cursor]?.fen : undefined))
   const m = useMemo(() => (fen ? material(fen) : null), [fen])
   const side = info[color]
@@ -275,8 +275,8 @@ function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: GameInfo
 
 /* ------------------------------------------------------------------- panel */
 
-const TABS = ['Review', 'Report', 'Settings'] as const
-type Tab = (typeof TABS)[number]
+const TABS = { review: ['Review', 'Report', 'Settings'], analysis: ['Analysis', 'Settings'] } as const
+type Tab = (typeof TABS)[keyof typeof TABS][number]
 
 function PanelError() {
   const analysisError = useReview((s) => s.analysisError)
@@ -293,9 +293,21 @@ function PanelError() {
   )
 }
 
-function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; onShare: (() => void) | null }) {
+export function Panel({
+  mode = 'review',
+  info,
+  onCopy,
+  onShare,
+}: {
+  /** 'analysis': the free board, with engine lines and moves but no report. */
+  mode?: keyof typeof TABS
+  info: GameInfo
+  onCopy: () => void
+  onShare: (() => void) | null
+}) {
+  const tabs = TABS[mode]
   const mobile = useMedia('(max-width: 767px)')
-  const [tab, setTab] = useState<Tab>('Review')
+  const [tab, setTab] = useState<Tab>(tabs[0])
   const [full, setFull] = useState(false)
   const [drag, setDrag] = useState<number | null>(null)
   const sheet = useRef<HTMLElement>(null)
@@ -303,16 +315,16 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
 
   const choose = (t: Tab) => {
     setTab(t)
-    setFull(t !== 'Review')
+    setFull(t !== tabs[0])
   }
   const tabEls = useRef<(HTMLButtonElement | null)[]>([])
   // Roving tabindex: arrows, Home and End move between tabs and select; the move keys stay out of it.
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    const to = tabTarget(e.key, i, TABS.length)
+    const to = tabTarget(e.key, i, tabs.length)
     if (to === null) return
     e.preventDefault()
-    choose(TABS[to]!)
+    choose(tabs[to]!)
     tabEls.current[to]?.focus()
   }
 
@@ -345,7 +357,7 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
       data-detent={full ? 'full' : 'half'}
       data-dragging={drag !== null || undefined}
       style={drag !== null ? { height: drag } : undefined}
-      aria-label="Review panel"
+      aria-label={mode === 'analysis' ? 'Analysis panel' : 'Review panel'}
     >
       <div
         className="grab only-m"
@@ -366,7 +378,7 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
         />
       </div>
       <div className="tabs" role="tablist" aria-label="Panel">
-        {TABS.map((t, i) => (
+        {tabs.map((t, i) => (
           <button
             key={t}
             type="button"
@@ -397,10 +409,17 @@ function Panel({ info, onCopy, onShare }: { info: GameInfo; onCopy: () => void; 
             <MoveList />
           </>
         )}
+        {tab === 'Analysis' && (
+          <>
+            {mobile && <MoveStrip />}
+            <TopMoves />
+            <MoveList />
+          </>
+        )}
         {tab === 'Report' && <ReportTab info={info} onCopy={onCopy} onShare={onShare} />}
         {tab === 'Settings' && <SettingsTab />}
       </div>
-      <Controls />
+      <Controls keyMoments={mode === 'review'} />
     </section>
   )
 }

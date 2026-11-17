@@ -4,7 +4,7 @@ import type { EngineClient, EngineLine } from '../core/engine/engine'
 import type { GameReport, PlyReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
 import { parsePgn } from '../core/tree/pgn'
-import { ROOT, addMove, mainline, ucisTo, type GameTree } from '../core/tree/tree'
+import { ROOT, addMove, emptyTree, mainline, ucisTo, type GameTree } from '../core/tree/tree'
 import { UNSAVED_KEY, createReviewStore, type PageEvents } from './review'
 
 const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *'
@@ -533,6 +533,40 @@ describe('races and errors', () => {
       const t = await cache.getLines(`${s.kind}:${s.key}`)
       expect(t?.nodes['/d2d4']).toBeDefined()
     })
+  })
+})
+
+describe('analysis board', () => {
+  const BOARD = { kind: 'analysis', key: 'board' } as const
+
+  it('moves build the main line, with live lines and no report or saved lines', async () => {
+    const { get, engines } = setup()
+    const putLines = vi.spyOn(cache, 'putLines')
+    await get().load(emptyTree(), BOARD)
+    get().play('e2e4')
+    get().play('e7e5')
+    get().back()
+    get().play('c7c5')
+    const t = get().tree!
+    expect(mainline(t).map((m) => m.uci)).toEqual(['e2e4', 'e7e5'])
+    expect(t.nodes['/e2e4/c7c5']?.mainline).toBe(false)
+    expect(engines[0]!.fens.length).toBeGreaterThan(0)
+    await get().startAnalysis()
+    expect(get().progress).toBeNull()
+    expect(get().report).toBeNull()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(putLines).not.toHaveBeenCalled()
+    putLines.mockRestore()
+  })
+
+  it('a fresh load starts from an empty board', async () => {
+    const { get } = setup()
+    await get().load(emptyTree(), BOARD)
+    get().play('d2d4')
+    get().reset()
+    await get().load(emptyTree(), BOARD)
+    expect(mainline(get().tree!)).toHaveLength(0)
+    expect(get().cursor).toBe(ROOT)
   })
 })
 

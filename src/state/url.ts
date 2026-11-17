@@ -88,6 +88,7 @@ export function shareUrl(
   const { source, tree, cursor } = state
   if (!source || !tree) return origin + '/'
   const search = cursorToSearch(tree, cursor)
+  if (source.kind === 'analysis') return `${origin}/analysis${search}`
   if (source.kind === 'pgn') {
     return `${origin}/review/pgn${search}#${compressToEncodedURIComponent(toPgn(mainlineOnly(tree)))}`
   }

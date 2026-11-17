@@ -14,7 +14,8 @@ import {
   type NodeId,
 } from '../core/tree/tree'
 
-export type Source = { kind: 'lichess' | 'chesscom' | 'pgn'; key: string }
+/** Where the tree came from. 'analysis' is the free board: no report, nothing saved, moves extend the main line. */
+export type Source = { kind: 'lichess' | 'chesscom' | 'pgn' | 'analysis'; key: string }
 
 export interface Settings {
   depth: number
@@ -255,7 +256,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
     const nextStamp = () => (stamp = Math.max(stamp + 1, Date.now()))
     const scheduleSave = () => {
       const { source, tree } = get()
-      if (!source || !tree) return
+      if (!source || !tree || source.kind === 'analysis') return
       pendingSave = { key: gameKey(source), tree, at: nextStamp() }
       if (saveTimer) clearTimeout(saveTimer)
       saveTimer = setTimeout(flushSave, saveDelay)
@@ -336,7 +337,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
         set({ ...initial(), settings, source, tree, orientation: get().orientation, engineFlavor: engine.flavor })
         let cached: SavedLines | undefined
         try {
-          cached = await cache.getLines(gameKey(source))
+          cached = source.kind === 'analysis' ? undefined : await cache.getLines(gameKey(source))
         } catch {
           cached = undefined
         }
@@ -375,11 +376,11 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
       },
 
       play(uci) {
-        const { tree, cursor } = get()
+        const { tree, cursor, source } = get()
         if (!tree) return
         let added: { tree: GameTree; id: NodeId }
         try {
-          added = addMove(tree, cursor, uci)
+          added = addMove(tree, cursor, uci, { extendMainline: source?.kind === 'analysis' })
         } catch {
           return
         }
@@ -438,7 +439,7 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
 
       async startAnalysis() {
         const { tree, source, settings, report } = get()
-        if (!tree || !source || !engine || analysis) return
+        if (!tree || !source || source.kind === 'analysis' || !engine || analysis) return
         if (report?.complete && report.depth === settings.depth) return
         const ctl = new AbortController()
         analysis = ctl

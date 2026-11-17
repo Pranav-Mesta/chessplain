@@ -1,5 +1,5 @@
 import { useEffect, type MouseEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Icon, Logo } from '../icons/Icon'
 import { setTheme, useTheme } from './theme'
 import './shell.css'
@@ -33,6 +33,22 @@ function ThemeButton() {
   )
 }
 
+/** The two sections: reviewing a loaded game, and the free analysis board. */
+function SectionNav({ desktopOnly }: { desktopOnly: boolean }) {
+  const { pathname } = useLocation()
+  const analysis = pathname.startsWith('/analysis')
+  return (
+    <nav className={desktopOnly ? 'tb-nav only-d' : 'tb-nav'} aria-label="Sections">
+      <Link className="tb-nav-link" to="/" aria-current={analysis ? undefined : 'page'}>
+        Review
+      </Link>
+      <Link className="tb-nav-link" to="/analysis" aria-current={analysis ? 'page' : undefined}>
+        Analysis
+      </Link>
+    </nav>
+  )
+}
+
 export function Shell({ crumb, back, heading, title, actions, busy, progress, docTitle, children }: ShellProps) {
   useEffect(() => {
     document.title = docTitle ? `${docTitle} · Chessplain` : 'Chessplain'
@@ -50,6 +66,7 @@ export function Shell({ crumb, back, heading, title, actions, busy, progress, do
           </Link>
         )}
         {back && title && <span className="tb-mtitle only-m">{title}</span>}
+        <SectionNav desktopOnly={back !== undefined} />
         {crumb && (
           <>
             <span className="tb-sep only-d" />
