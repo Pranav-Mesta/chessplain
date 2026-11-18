@@ -166,8 +166,9 @@ export function BoardView() {
 
   const next = node ? evalView(node.fen, live, reportWin(report, node)) : null
   // Last known evaluation of this game, so a position still being searched does not read as level.
-  const [held, setHeld] = useState(next?.known ? next : null)
-  if (next?.known && (held?.win !== next.win || held.text !== next.text)) setHeld(next)
+  const [held, setHeld] = useState(next?.known ? { view: next, at: cursor } : null)
+  if (next?.known && (held?.at !== cursor || held.view.win !== next.win || held.view.text !== next.text))
+    setHeld({ view: next, at: cursor })
 
   if (!tree || !node || !next) return null
 
@@ -183,7 +184,9 @@ export function BoardView() {
     syncRef.current(false)
   }
 
-  const ev = heldEval(held, next!)
+  const heldNode = held ? tree.nodes[held.at] : undefined
+  const adjacent = !!heldNode && (heldNode.parent === node.id || node.parent === heldNode.id)
+  const ev = heldEval(held?.view ?? null, next, adjacent)
   const files = orientation === 'white' ? FILES : [...FILES].reverse().join('')
   const ranks = orientation === 'white' ? '87654321' : '12345678'
   const dest = node.uci.slice(2, 4)

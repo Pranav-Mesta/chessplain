@@ -72,10 +72,23 @@ describe('evaluations', () => {
   it('holds the last known evaluation while the next is pending, instead of showing an even game', () => {
     const known = { win: 82, text: '+2.1', known: true }
     const unknown = { win: 50, text: '', known: false }
-    expect(heldEval(known, unknown)).toEqual({ ...known, pending: true })
-    expect(heldEval(known, { win: 30, text: '−1.0', known: true })).toEqual({ win: 30, text: '−1.0', known: true, pending: false })
-    expect(heldEval(null, unknown)).toEqual({ ...unknown, pending: true })
-    expect(heldEval(unknown, unknown)).toEqual({ ...unknown, pending: true })
+    expect(heldEval(known, unknown, true)).toEqual({ ...known, pending: true })
+    expect(heldEval(known, { win: 30, text: '−1.0', known: true }, true)).toEqual({ win: 30, text: '−1.0', known: true, pending: false })
+    expect(heldEval(null, unknown, true)).toEqual({ ...unknown, pending: true })
+    expect(heldEval(unknown, unknown, true)).toEqual({ ...unknown, pending: true })
+  })
+  it('reads a short mate off the board before any engine line', () => {
+    const ml = mainline(opera)
+    expect(evalView(ml.at(-2)!.fen, [])).toEqual({ win: 100, text: 'M1', known: true }) // before Rd8#
+    expect(evalView(ml.at(-3)!.fen, [])).toEqual({ win: 100, text: 'M1', known: true }) // after Qb8+, Black to move
+  })
+  it('keeps only the fill when the held number belongs elsewhere: a jump, or a finished game', () => {
+    const unknown = { win: 50, text: '', known: false }
+    expect(heldEval({ win: 82, text: '+2.1', known: true }, unknown, false)).toEqual({ win: 82, text: '', known: true, pending: true })
+    // stepping back from the final mate must not label the mating position '1–0'
+    expect(heldEval({ win: 100, text: '1–0', known: true }, unknown, true)).toEqual({ win: 100, text: '', known: true, pending: true })
+    expect(heldEval({ win: 100, text: 'M1', known: true }, unknown, true).text).toBe('') // a mate count changes every move
+    expect(heldEval({ win: 30, text: '−1.0', known: true }, unknown, true).text).toBe('−1.0')
   })
 })
 

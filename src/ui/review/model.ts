@@ -3,6 +3,7 @@ import type { EngineLine } from '../../core/engine/engine'
 import type { GameReport } from '../../core/report/analyse'
 import { KEY_GRADES } from '../../core/grade/keys'
 import { winPercent } from '../../core/math/winchance'
+import { shortMate } from '../../core/tree/mate'
 import { ROOT, mainline, playUci, positionFromFen, sideToMove, type GameTree, type MoveNode, type NodeId } from '../../core/tree/tree'
 
 /** cyrb53: a short, stable, non-cryptographic hash. */
@@ -95,17 +96,26 @@ export function evalView(fen: string, lines: EngineLine[], reportWin?: number): 
     return { win: whiteWon ? 100 : 0, text: whiteWon ? '1–0' : '0–1', known: true }
   }
   if (pos?.isEnd()) return { win: 50, text: '½–½', known: true }
+  const mate = pos && shortMate(pos)
+  if (mate) {
+    const score = { mate }
+    return { win: winPercent(score, 'white', sideToMove(fen)), text: scoreText({ score }, fen), known: true }
+  }
   if (reportWin !== undefined) return { win: reportWin, text: '', known: true }
   return { win: 50, text: '', known: false }
 }
 
+/** A pawn score ('+2.1'): close enough to carry to the next position for a moment, unlike a mate count or a result. */
+const PAWNS = /^[+−]?\d+\.\d$/
+
 /**
- * What the eval bar shows: the new evaluation once it is known, otherwise the last known one,
- * marked pending, so the bar holds while the engine works instead of snapping to an even game.
+ * What the eval bar shows: the new evaluation once it is known. Until then the bar keeps the last
+ * known fill, marked pending, instead of snapping to an even game; its number carries over only
+ * from the position one move away, and only a pawn score: never a mate count or a result ('1–0').
  */
-export function heldEval(held: EvalView | null, next: EvalView): EvalView & { pending: boolean } {
+export function heldEval(held: EvalView | null, next: EvalView, adjacent: boolean): EvalView & { pending: boolean } {
   if (next.known || !held?.known) return { ...next, pending: !next.known }
-  return { ...held, pending: true }
+  return { win: held.win, text: adjacent && PAWNS.test(held.text) ? held.text : '', known: true, pending: true }
 }
 
 /** Nearest main-line node at or above `id`. */
