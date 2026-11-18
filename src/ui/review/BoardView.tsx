@@ -12,7 +12,7 @@ import { positionFromFen, type GameTree, type NodeId } from '../../core/tree/tre
 import type { EngineLine } from '../../core/engine/engine'
 import { GRADE_LABEL, GradeIcon } from '../icons/grades'
 import { EvalBar } from './EvalBar'
-import { evalView, isPromotion, moveLabel, reportWin, sideToMove } from './model'
+import { evalView, heldEval, isPromotion, moveLabel, reportWin, sideToMove } from './model'
 import { PromotionPicker, type PromoRole } from './PromotionPicker'
 import { review, useReview } from './useReview'
 
@@ -164,7 +164,12 @@ export function BoardView() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [promo])
 
-  if (!tree || !node) return null
+  const next = node ? evalView(node.fen, live, reportWin(report, node)) : null
+  // Last known evaluation of this game, so a position still being searched does not read as level.
+  const [held, setHeld] = useState(next?.known ? next : null)
+  if (next?.known && (held?.win !== next.win || held.text !== next.text)) setHeld(next)
+
+  if (!tree || !node || !next) return null
 
   const pick = (role: PromoRole) => {
     const p = promo
@@ -178,7 +183,7 @@ export function BoardView() {
     syncRef.current(false)
   }
 
-  const ev = evalView(node.fen, live, reportWin(report, node))
+  const ev = heldEval(held, next!)
   const files = orientation === 'white' ? FILES : [...FILES].reverse().join('')
   const ranks = orientation === 'white' ? '87654321' : '12345678'
   const dest = node.uci.slice(2, 4)
@@ -222,7 +227,7 @@ export function BoardView() {
       </div>
       <p id="board-desc" className="visually-hidden" aria-live="polite">
         {described}
-        {ev.text ? ` Evaluation ${ev.text}.` : ''}
+        {next.text ? ` Evaluation ${next.text}.` : ''}
       </p>
     </div>
   )

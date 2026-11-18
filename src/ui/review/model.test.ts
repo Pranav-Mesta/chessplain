@@ -7,6 +7,7 @@ import {
   tabTarget,
   currentLine,
   evalView,
+  heldEval,
   gameInfo,
   isPromotion,
   material,
@@ -67,6 +68,14 @@ describe('evaluations', () => {
     expect(evalView(START, [], 61).win).toBe(61)
     const v = evalView(START, [{ multipv: 1, depth: 10, score: { cp: 0 }, pv: [] }])
     expect(v.win).toBeCloseTo(50)
+  })
+  it('holds the last known evaluation while the next is pending, instead of showing an even game', () => {
+    const known = { win: 82, text: '+2.1', known: true }
+    const unknown = { win: 50, text: '', known: false }
+    expect(heldEval(known, unknown)).toEqual({ ...known, pending: true })
+    expect(heldEval(known, { win: 30, text: '−1.0', known: true })).toEqual({ win: 30, text: '−1.0', known: true, pending: false })
+    expect(heldEval(null, unknown)).toEqual({ ...unknown, pending: true })
+    expect(heldEval(unknown, unknown)).toEqual({ ...unknown, pending: true })
   })
 })
 

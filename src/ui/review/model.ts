@@ -99,6 +99,15 @@ export function evalView(fen: string, lines: EngineLine[], reportWin?: number): 
   return { win: 50, text: '', known: false }
 }
 
+/**
+ * What the eval bar shows: the new evaluation once it is known, otherwise the last known one,
+ * marked pending, so the bar holds while the engine works instead of snapping to an even game.
+ */
+export function heldEval(held: EvalView | null, next: EvalView): EvalView & { pending: boolean } {
+  if (next.known || !held?.known) return { ...next, pending: !next.known }
+  return { ...held, pending: true }
+}
+
 /** Nearest main-line node at or above `id`. */
 export function branchPoint(tree: GameTree, id: NodeId): NodeId {
   let cur = id

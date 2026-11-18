@@ -160,6 +160,9 @@
   letter-spacing: 0;
   white-space: nowrap;
 }
+.band-eval[data-pending] .eval-num {
+  opacity: 0.55;
+}
 .eval-num.at-bottom {
   bottom: 5px;
 }
