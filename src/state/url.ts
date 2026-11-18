@@ -1,4 +1,5 @@
 import { compressToEncodedURIComponent } from 'lz-string'
+import { INITIAL_FEN } from 'chessops/fen'
 import { toPgn } from '../core/tree/pgn'
 import { ROOT, childId, mainline, pathFromUcis, ucisTo, type GameTree, type MoveNode, type NodeId } from '../core/tree/tree'
 import type { ReviewState, ReviewStore } from './review'
@@ -13,10 +14,22 @@ export function parseChesscomKey(key: string): { username: string; gameId: strin
   return { username: key.slice(0, i), gameId: key.slice(i + 1) }
 }
 
-/** '' for the root, else '?line=uci,uci'. */
-export function cursorToSearch(tree: GameTree, id: NodeId): string {
+/**
+ * '' for the root, else '?line=uci,uci'. With `withFen`, a tree that starts from another
+ * position also carries it, first: '?fen=<fen, spaces as _>&line=...'.
+ */
+export function cursorToSearch(tree: GameTree, id: NodeId, withFen = false): string {
+  const parts: string[] = []
+  if (withFen && tree.rootFen !== INITIAL_FEN) parts.push(`fen=${tree.rootFen.trim().replace(/\s+/g, '_')}`)
   const ucis = ucisTo(tree, id)
-  return ucis.length === 0 ? '' : `?line=${ucis.join(',')}`
+  if (ucis.length > 0) parts.push(`line=${ucis.join(',')}`)
+  return parts.length === 0 ? '' : `?${parts.join('&')}`
+}
+
+/** The FEN named by ?fen= (spaces written as _), or null when absent. */
+export function fenFromSearch(search: string): string | null {
+  const fen = new URLSearchParams(search).get('fen')
+  return fen ? fen.replace(/_/g, ' ').trim() : null
 }
 
 /** Ucis named by ?line=..., or [] when absent. */
@@ -87,7 +100,7 @@ export function shareUrl(
 ): string {
   const { source, tree, cursor } = state
   if (!source || !tree) return origin + '/'
-  const search = cursorToSearch(tree, cursor)
+  const search = cursorToSearch(tree, cursor, source.kind === 'analysis')
   if (source.kind === 'analysis') return `${origin}/${search}`
   if (source.kind === 'pgn') {
     return `${origin}/review/pgn${search}#${compressToEncodedURIComponent(toPgn(mainlineOnly(tree)))}`
@@ -103,7 +116,7 @@ export function shareUrl(
 }
 
 interface Subscribable {
-  getState(): Pick<ReviewStore, 'tree' | 'cursor'>
+  getState(): Pick<ReviewStore, 'tree' | 'cursor' | 'source'>
   subscribe(listener: (s: ReviewStore, prev: ReviewStore) => void): () => void
 }
 
@@ -125,10 +138,11 @@ export function syncUrl(
 
 /** Replaces ?line= with the cursor's line (dropping it at the root); path and hash kept. */
 export function writeCursor(
-  s: Pick<ReviewStore, 'tree' | 'cursor'>,
+  s: Pick<ReviewStore, 'tree' | 'cursor'> & Partial<Pick<ReviewStore, 'source'>>,
   history: Pick<History, 'replaceState' | 'state'>,
   location: Pick<Location, 'pathname' | 'hash'> = globalThis.location ?? { pathname: '', hash: '' },
 ): void {
-  const search = s.tree ? cursorToSearch(s.tree, s.cursor) : ''
+  // The free board's position lives in the URL; a review's comes from the game itself.
+  const search = s.tree ? cursorToSearch(s.tree, s.cursor, s.source?.kind === 'analysis') : ''
   history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`)
 }

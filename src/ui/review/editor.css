@@ -1,0 +1,214 @@
+/* Board editor: trays of spare pieces above and below the board, controls beside it. */
+.rv.ed {
+  /* the trays take a square's height each */
+  --bsz: max(
+    264px,
+    min(
+      calc((100dvh - var(--topbar-h) - 40px - 2 * var(--bandw) - 16px) / 1.25),
+      calc(100vw - var(--nav-w) - var(--panel-w) - 32px - 48px - 2 * var(--bandw)),
+      720px
+    )
+  );
+}
+.ed-board {
+  gap: 8px;
+}
+.board .ed-band {
+  background: transparent;
+}
+
+.tray {
+  display: grid;
+  grid-template-columns: repeat(8, calc(var(--bsz) / 8));
+  height: calc(var(--bsz) / 8);
+  margin-left: var(--bandw);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.tray button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color var(--dur-instant);
+}
+.tray button:hover {
+  background: color-mix(in oklab, var(--surface-3) 70%, transparent);
+}
+.tray button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
+}
+/* chessground's piece images, outside the board */
+.tray .tray-piece piece {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  width: 88%;
+  height: 88%;
+  transform: none;
+  background-size: cover;
+  pointer-events: none;
+}
+.tray-piece {
+  cursor: grab;
+}
+.board[data-tool='trash'] cg-board,
+.board[data-tool^='white '] cg-board,
+.board[data-tool^='black '] cg-board {
+  cursor: crosshair;
+}
+
+/* panel */
+.ed-panel {
+  width: var(--panel-w);
+  flex: none;
+  align-self: center;
+}
+.ed-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.ed-body h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ed-icon {
+  width: 32px;
+  padding: 0;
+}
+.ed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-weight: var(--weight-medium);
+}
+.ed-castling {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.ed-castling legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+.ed-castle-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 1fr;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.ed-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.ed-check[data-off] {
+  color: var(--text-3, var(--text-2));
+  opacity: 0.5;
+  cursor: default;
+}
+.ed-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ed-fen {
+  display: grid;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+.ed-fen input {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular, 400);
+}
+.ed-fen input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ed-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.ed-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-5);
+}
+.ed-foot .btn-primary {
+  min-width: 120px;
+}
+
+@media (max-width: 1023px) and (min-width: 768px) {
+  .rv.ed {
+    --bsz: max(264px, min(calc(100vw - var(--nav-w) - 48px - 2 * var(--bandw)), calc((72dvh - 2 * var(--bandw)) / 1.25), 600px));
+  }
+  .ed-panel {
+    width: min(100%, calc(var(--bsz) + 2 * var(--bandw)));
+  }
+}
+
+@media (max-width: 767px) {
+  .rv.ed {
+    --bsz: calc(100vw - 2 * var(--bandw));
+    height: auto;
+    overflow: visible;
+    padding-bottom: var(--space-6);
+  }
+  .ed-board {
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .tray {
+    border-radius: 0;
+  }
+  .ed-panel {
+    position: static;
+    width: calc(100% - 2 * var(--space-4));
+    margin-top: var(--space-4);
+    height: auto;
+    box-shadow: none;
+    border-radius: var(--radius-md);
+    border-width: 1px;
+  }
+}

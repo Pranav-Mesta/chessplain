@@ -37,6 +37,9 @@ const ICONS = {
   check: 'check',
   settings: 'settings-01',
   play: 'play',
+  edit: 'pencil',
+  trash: 'trash',
+  pointer: 'mouse-pointer',
 }
 
 const BASE = 'https://www.notboringicons.com/api/v1'

@@ -115,6 +115,11 @@ describe('material', () => {
     expect(m.diff).toBeLessThan(0) // Morphy mates a queen down
     expect(m.black[0]).toBe("q")
   })
+  it('counts captures from a set-up starting position', () => {
+    const root = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'
+    expect(material(root, root)).toEqual({ white: [], black: [], diff: 5 })
+    expect(material('6k1/5pp1/8/8/8/8/5PPP/3R2K1 w - - 0 2', root)).toEqual({ white: ['p'], black: [], diff: 6 })
+  })
 })
 
 describe('gameInfo', () => {

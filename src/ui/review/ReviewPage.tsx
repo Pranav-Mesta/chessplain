@@ -269,7 +269,8 @@ function PlayerClock({ color }: { color: 'white' | 'black' }) {
 
 export function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: GameInfo }) {
   const fen = useReview((s) => (s.tree ? s.tree.nodes[s.cursor]?.fen : undefined))
-  const m = useMemo(() => (fen ? material(fen) : null), [fen])
+  const rootFen = useReview((s) => s.tree?.rootFen)
+  const m = useMemo(() => (fen ? material(fen, rootFen) : null), [fen, rootFen])
   const side = info[color]
   const caps = m ? m[color] : []
   const lead = m ? (color === 'white' ? m.diff : -m.diff) : 0

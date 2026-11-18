@@ -33,16 +33,17 @@ function ownsKeys(el: Element | null): boolean {
  * Move keys for the review page. One listener on window, so the keys work
  * whatever has focus (board, buttons, move list, nothing) and keep working
  * after the user plays a move: they call the same store actions as the
- * buttons. `before` runs first (e.g. to dismiss the promotion picker).
+ * buttons. `before` runs first (e.g. to dismiss the promotion picker). Off while `enabled` is
+ * false (the board editor has no moves to step through).
  */
-export function useKeys(actions: Nav, before?: () => void): void {
-  const ref = useRef({ actions, before })
+export function useKeys(actions: Nav, before?: () => void, enabled = true): void {
+  const ref = useRef({ actions, before, enabled })
   useEffect(() => {
-    ref.current = { actions, before }
+    ref.current = { actions, before, enabled }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      if (!ref.current.enabled || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
       const name = KEYS[e.key]
       if (!name) return
       if (ownsKeys(document.activeElement)) return

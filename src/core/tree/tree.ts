@@ -95,8 +95,9 @@ export function childId(parent: NodeId, uci: string): NodeId {
 }
 
 /** A game with no moves yet, from the standard starting position. */
-export function emptyTree(): GameTree {
-  return { nodes: { [ROOT]: rootNode(INITIAL_FEN) }, rootFen: INITIAL_FEN, headers: {} }
+/** A tree with no moves, from the starting position or any other FEN. */
+export function emptyTree(fen: string = INITIAL_FEN): GameTree {
+  return { nodes: { [ROOT]: rootNode(fen) }, rootFen: fen, headers: fen === INITIAL_FEN ? {} : { FEN: fen, SetUp: '1' } }
 }
 
 export function rootNode(fen: string): MoveNode {

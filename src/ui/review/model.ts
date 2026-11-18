@@ -159,11 +159,10 @@ export function isPromotion(fen: string, orig: string, dest: string): boolean {
 }
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 }
-const START: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 }
 const ORDER = ['q', 'r', 'b', 'n', 'p']
+const INITIAL_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'
 
-/** Pieces each side has captured (by role letter, strongest first) and the material balance. */
-export function material(fen: string): { white: string[]; black: string[]; diff: number } {
+function countPieces(fen: string): Record<'w' | 'b', Record<string, number>> {
   const counts: Record<'w' | 'b', Record<string, number>> = {
     w: { p: 0, n: 0, b: 0, r: 0, q: 0 },
     b: { p: 0, n: 0, b: 0, r: 0, q: 0 },
@@ -173,8 +172,19 @@ export function material(fen: string): { white: string[]; black: string[]; diff:
     if (!(l in VALUE)) continue
     counts[ch === l ? 'b' : 'w'][l]!++
   }
+  return counts
+}
+
+/**
+ * Pieces each side has captured (by role letter, strongest first) and the material balance.
+ * Captures count from `fromFen`, the position the game started in (a set-up position has fewer
+ * pieces to begin with); the balance is the whole board's.
+ */
+export function material(fen: string, fromFen: string = INITIAL_PLACEMENT): { white: string[]; black: string[]; diff: number } {
+  const counts = countPieces(fen)
+  const start = countPieces(fromFen)
   const taken = (side: 'w' | 'b') =>
-    ORDER.flatMap((r) => Array<string>(Math.max(0, START[r]! - counts[side][r]!)).fill(r))
+    ORDER.flatMap((r) => Array<string>(Math.max(0, start[side][r]! - counts[side][r]!)).fill(r))
   const score = (side: 'w' | 'b') => ORDER.reduce((s, r) => s + counts[side][r]! * VALUE[r]!, 0)
   // white's captures are black pieces missing, and the reverse
   return { white: taken('b'), black: taken('w'), diff: score('w') - score('b') }

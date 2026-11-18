@@ -95,6 +95,12 @@ textarea {
   padding: 0 22px;
   font-size: var(--text-lg);
 }
+.btn-sm {
+  height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
 .btn[disabled],
 .btn[aria-disabled='true'] {
   opacity: 0.45;

@@ -32,6 +32,11 @@
   height: calc(var(--bsz) + 2 * var(--bandw) + 80px);
 }
 
+/* the analysis board stays mounted, hidden, while the board editor is open */
+.rv[hidden] {
+  display: none;
+}
+
 /* ----------------------------------------------------------------- board */
 .board {
   position: relative;
@@ -399,12 +404,6 @@
 }
 .perr span {
   flex: 1;
-}
-.btn-sm {
-  height: 32px;
-  padding: 0 10px;
-  gap: 6px;
-  font-size: var(--text-sm);
 }
 
 /* coach */

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { decompressFromEncodedURIComponent } from 'lz-string'
 import { parsePgn } from '../core/tree/pgn'
-import { ROOT, addMove, pathFromUcis } from '../core/tree/tree'
+import { ROOT, addMove, emptyTree, pathFromUcis } from '../core/tree/tree'
 import { createReviewStore } from './review'
-import { chesscomKey, cursorFromUrl, cursorToSearch, goToLine, lineFromSearch, parseChesscomKey, shareUrl, syncUrl, writeCursor } from './url'
+import { chesscomKey, cursorFromUrl, cursorToSearch, fenFromSearch, goToLine, lineFromSearch, parseChesscomKey, shareUrl, syncUrl, writeCursor } from './url'
 
 const tree = parsePgn('1. e4 e5 2. Nf3 Nc6 *')
 const stubEngine = () => ({
@@ -78,6 +78,17 @@ describe('shareUrl', () => {
     expect(shareUrl({ source: { kind: 'analysis', key: 'board' }, tree: t2, cursor: id }, 'https://x.y')).toBe(
       'https://x.y/?line=e2e4,c7c5',
     )
+  })
+  it('carries a set-up position in ?fen=, ahead of the line, on the analysis board only', () => {
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'
+    const { tree: t, id } = addMove(emptyTree(fen), ROOT, 'e2e4')
+    const url = shareUrl({ source: { kind: 'analysis', key: 'board' }, tree: t, cursor: id }, 'https://x.y')
+    expect(url).toBe('https://x.y/?fen=4k3/8/8/8/8/8/4P3/4K3_w_-_-_0_1&line=e2e4')
+    expect(fenFromSearch(new URL(url).search)).toBe(fen)
+    expect(lineFromSearch(new URL(url).search)).toEqual(['e2e4'])
+    expect(cursorToSearch(t, ROOT, true)).toBe('?fen=4k3/8/8/8/8/8/4P3/4K3_w_-_-_0_1')
+    expect(cursorToSearch(t, ROOT)).toBe('')
+    expect(fenFromSearch('?line=e2e4')).toBeNull()
   })
   it('shares a pgn game without side lines; ?line= names the side line', () => {
     const { tree: t2, id } = addMove(tree, '/e2e4', 'c7c5')
