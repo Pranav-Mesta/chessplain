@@ -157,7 +157,7 @@ Piece sets: **cburnett** (default; Colin M.L. Burnett, GPLv2+, shipped in chessg
 | Report | Two accuracy columns (number, "Accuracy", game rating), eval graph, grade table White vs Black (zeros dimmed), Copy report link + Share. |
 | Settings | Its own page in the side nav, one 640px column of grouped cards: Appearance (theme segmented control, board swatches), Sound (switch, Move and Capture previews), Engine (depth slider, 10 to 20). Every choice saves at once. |
 | Clocks | When the game recorded clocks (`[%clk]`), each player strip ends in a tabular clock chip showing the time left after that side's latest move; the side to move is filled `--shell`, under 20 s turns `--danger` with tenths. |
-| Move sound | Synthesised, no audio files: a millisecond contact click exciting damped piece (≈1–4 kHz) and board (≈170–600 Hz) modes; a capture is a higher knock then the landing 52 ms later. Slight pitch and level variation per play. |
+| Move sound | Lichess's standard move and capture clacks (AGPLv3+), served from `/sound` and decoded once on first play. |
 | State block | Heading, one line, optional draining progress line, action buttons. Used for rate limits and empty results. |
 | Inline error | Danger-coloured icon + one line under the field; recovery actions as buttons below. |
 

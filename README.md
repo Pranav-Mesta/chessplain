@@ -36,6 +36,7 @@ GPL-3.0. See `LICENSE`.
 - [niklasf/chessops](https://github.com/niklasf/chessops) (GPL-3.0) for rules, PGN and FEN.
 - [WintrCat/wintrchess](https://github.com/WintrCat/wintrchess) for the move classification ideas.
 - [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) for opening names.
+- [Lichess](https://github.com/lichess-org/lila) for the move and capture sounds (`public/sound/`, from its standard set), AGPLv3+.
 - [Not Boring Icons](https://www.notboringicons.com) for the UI icons (`src/ui/icons/nbi-icons.*`), included with the rights holder's permission. They are not covered by this project's GPL-3.0 licence; ask Not Boring Icons before reusing them elsewhere.
 - The [Lichess open database](https://database.lichess.org) (CC0), used to calibrate the game rating table.
 - [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), self-hosted through Fontsource.

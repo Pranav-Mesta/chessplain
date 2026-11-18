@@ -39,5 +39,6 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 ## Attribution
 
 - Opening book data: lichess-org/chess-openings (CC0), pinned at commit `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`.
+- Move and capture sounds (`public/sound/move.mp3`, `capture.mp3`): Lichess's standard set, lichess-org/lila `public/sound/standard`, AGPLv3+ (combinable with GPL-3.0 under section 13 of each). Never Chess.com's sounds: they are proprietary.
 - UI icons: Not Boring Icons (notboringicons.com), animated set, included with the rights holder's permission (owner's ruling, 2026-11-18); not GPL-3.0. Use only these for UI icons, never hand-drawn SVGs or another set. The grade badges and the logo are our own artwork.
 - Game rating table (`src/core/report/rating-table.json`): calibrated from the Lichess open database (CC0), https://database.lichess.org/standard/lichess_db_standard_rated_YYYY-MM.pgn.zst, months 2026-07 to 2026-10, 20,000 eval-annotated games, 5,000 per month (the first part of each month's file, streamed and aborted).
