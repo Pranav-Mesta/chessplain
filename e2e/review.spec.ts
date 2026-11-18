@@ -342,7 +342,7 @@ test('Back mid-analysis leaves the page in one press without console errors', as
   const errors: string[] = []
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto('/')
+  await page.goto('/review')
   await page.getByRole('textbox', { name: 'Username, game link or PGN' }).fill(OPERA)
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(board(page)).toBeVisible()
@@ -350,7 +350,7 @@ test('Back mid-analysis leaves the page in one press without console errors', as
   await press(page, 'ArrowRight', 3)
   await expect(page).toHaveURL(/\?line=e2e4,e7e5,g1f3#/)
   await page.goBack()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   await expect(page.getByRole('heading', { name: 'Review a game' })).toBeVisible()
   await page.waitForTimeout(500)
   expect(errors).toEqual([])
@@ -408,7 +408,7 @@ test('the phone back button says where it leads and goes there', async ({ page }
   await open(page)
   await expect(backBtn).toHaveAttribute('aria-label', 'Load')
   await backBtn.click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   expect(await idx()).toBe(0)
 
   // from the load page: history back, labelled neutrally
@@ -417,7 +417,7 @@ test('the phone back button says where it leads and goes there', async ({ page }
   await expect(board(page)).toBeVisible()
   await expect(backBtn).toHaveAttribute('aria-label', 'Back')
   await backBtn.click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   expect(await idx()).toBe(0)
 
   // from the list: history back, labelled by the list
@@ -437,7 +437,7 @@ test('a broken link says so and offers a way on', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'This game can’t be read' })).toBeVisible()
   }
   await page.getByRole('link', { name: 'Load a game' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
 })
 
 test('f flips the board and keys are ignored while typing in a field', async ({ page }) => {

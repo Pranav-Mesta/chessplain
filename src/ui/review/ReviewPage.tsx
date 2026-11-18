@@ -450,7 +450,7 @@ function Review({ route, player, fromList }: { route: Route; player: string | un
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
   const listTo =
-    route.kind === 'chesscom' ? `/chesscom/${route.username}` : route.kind === 'lichess' && player ? `/lichess/${player}` : '/'
+    route.kind === 'chesscom' ? `/chesscom/${route.username}` : route.kind === 'lichess' && player ? `/lichess/${player}` : '/review'
   // Moves step with replaceState, so the entry's index is the one the page opened on.
   const inApp = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
   const back = inApp
@@ -466,7 +466,7 @@ function Review({ route, player, fromList }: { route: Route; player: string | un
     : {
         // Opened directly: up to the game's list (or the load page), in place of this entry.
         to: listTo,
-        label: listTo === '/' ? 'Load' : 'Games',
+        label: listTo === '/review' ? 'Load' : 'Games',
         onClick: (e: { preventDefault(): void }) => {
           e.preventDefault()
           void navigate(listTo, { replace: true })
@@ -476,7 +476,7 @@ function Review({ route, player, fromList }: { route: Route; player: string | un
   if (boot.phase === 'error') {
     const site = route.kind === 'pgn' ? '' : SITE[route.kind]
     const home = (
-      <Link className="btn btn-primary" to="/">
+      <Link className="btn btn-primary" to="/review">
         Load a game
       </Link>
     )

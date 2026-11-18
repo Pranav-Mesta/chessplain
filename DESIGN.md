@@ -8,7 +8,7 @@ Tokens live in `src/ui/tokens.css`. This file explains them. Mockups: `docs/mock
 
 Chessplain looks like the place serious amateurs actually study: the club hall's roll-up vinyl board (tournament green and buff), white plastic Staunton pieces, and a scoresheet. It is a working tool, so the world lends only four things:
 
-- **Palette.** Tournament green owns the shell (top bar, primary actions, focus, current move). Everything else is green-tinted neutral, never grey and never cream. Colour does jobs: grades, eval, state.
+- **Palette.** Tournament green owns the shell (side navigation, the phone header, primary actions, focus, current move). Everything else is green-tinted neutral, never grey and never cream. Colour does jobs: grades, eval, state.
 - **Type.** One workhorse grotesque, tabular figures everywhere, so notation and numbers sit in columns like a scoresheet.
 - **Density.** Scoresheet density: 34px move rows, 52px game rows, tight groups, clear separation.
 - **Signature move: the printed border is the instrument.** The board sits in a printed band like a roll-up board. The left band *is* the eval bar, the bottom band carries the files, the right band the ranks. Nothing floats next to the board; reading the eval means looking at the board's edge.
@@ -35,7 +35,7 @@ Roles (light / dark):
 | `--text` / `-2` / `-3` | #15211b / #46544c / #5f6c64 | #e7ebe1 / #a9b6ad / #8a978f | primary / secondary / tertiary (all ≥4.5:1 on bg) |
 | `--accent` | #1d6b48 | #6fc495 | primary buttons, current move, tab indicator, graph cursor |
 | `--accent-soft` | #d6e7dc | #1d3a2b | current-move fill |
-| `--shell` | #173a2b | #0a110e | top bar |
+| `--shell` | #173a2b | #0a110e | side navigation, phone header |
 | `--danger` | #b3362f | #f0776c | errors, lost games |
 | `--warn` | #8a5a00 | #e9b949 | rate-limit countdown |
 
@@ -142,7 +142,8 @@ Piece sets: **cburnett** (default; Colin M.L. Burnett, GPLv2+, shipped in chessg
 
 | Component | Notes |
 |---|---|
-| Top bar | 52px, `--shell`. Wordmark (home), then context: breadcrumb back to the game list, or the game title. Actions right: flip, sound, copy link, theme. |
+| Side navigation | The app's one piece of green chrome. Sections in order: **Analysis** (home, `/`), **Review** (`/review`, game lists and reviews); theme switch at the foot. Rail 76px (768–1439: 52×30 icon pill over a 12px label, current section filled `--shell-2`); sidebar 232px from 1440 (wordmark, 40px rows with icon and label, current row filled). Phones: the same nav in a modal drawer (`<dialog>`, 300px, slides from the left over a scrim) opened by the header's menu button. One set of rules: a container query switches the rail to rows from 160px. |
+| Header | 52px. Tablet and up: a quiet page header in the page's own colours (translucent `--bg`, hairline below), holding the breadcrumb, the page or game title and the actions (flip, sound, copy link); hidden when a page has none of them. Phones: `--shell` green with the menu (or back on deeper pages), wordmark or title, actions. |
 | Smart input | 60px (56 mobile). Search icon, value, inline Chess.com / Lichess segmented control (under the field on mobile). Grows into a PGN box when a PGN is pasted. |
 | Segmented control | Track `--surface-2`, selected segment `--surface` + shadow-1. Used for site, filters, depth, theme, mobile tabs. |
 | Tabs | Desktop panel: text tabs with a 2px accent underline. Mobile: segmented control at the top of the sheet. |
@@ -161,7 +162,7 @@ Piece sets: **cburnett** (default; Colin M.L. Burnett, GPLv2+, shipped in chessg
 
 **Desktop (≥1024):** board column (player strip, bordered board, player strip) and a 432px panel side by side, centred, 32px gap. The panel holds tabs; its foot always holds the move controls, so Report and Settings never strand the user without navigation. Keyboard: ←/→, ↑/↓ (lines), Home/End.
 
-**Mobile (<768):** top bar with back, title, flip, overflow. Board full width (12px band). The panel becomes a bottom sheet with three detents: peek (coach line + move strip + mini graph), half, full (Report and Settings open at full, board still peeking above). The **thumb bar stays pinned at the bottom of every detent** with prev/next as the largest targets (48px, Next filled). Swiping the board left/right also steps moves.
+**Mobile (<768):** green header with menu or back, title, flip. Board full width (12px band). The panel becomes a bottom sheet with three detents: peek (coach line + move strip + mini graph), half, full (Report and Settings open at full, board still peeking above). The **thumb bar stays pinned at the bottom of every detent** with prev/next as the largest targets (48px, Next filled). Swiping the board left/right also steps moves.
 
 **Tablet (768–1023):** board on top, panel below as a normal scrolling region (no sheet).
 

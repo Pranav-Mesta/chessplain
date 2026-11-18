@@ -98,7 +98,7 @@ function GameList({ site, username }: { site: Site; username: string }) {
             <Link className="btn" to={`/${otherSite}/${username}`}>
               Search {SITE_NAME[otherSite]}
             </Link>
-            <Link className="btn" to={`/?${new URLSearchParams({ q: username, site })}`}>
+            <Link className="btn" to={`/review?${new URLSearchParams({ q: username, site })}`}>
               Edit username
             </Link>
           </>
@@ -215,8 +215,8 @@ function GameList({ site, username }: { site: Site; username: string }) {
   return (
     <Shell
       docTitle={username}
-      crumb={{ to: '/', label: 'Load' }}
-      back={{ to: '/', label: 'Load' }}
+      crumb={{ to: '/review', label: 'Load' }}
+      back={{ to: '/review', label: 'Load' }}
       title={username}
       actions={ext}
       busy={entry.loading}

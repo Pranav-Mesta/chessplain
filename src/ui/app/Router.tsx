@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Outlet, RouterProvider, ScrollRestoration, createBrowserRouter, useLocation } from 'react-router'
+import { Navigate, Outlet, RouterProvider, ScrollRestoration, createBrowserRouter, useLocation } from 'react-router'
 import { GameListPage } from '../games/GameListPage'
 import { LoadPage } from '../load/LoadPage'
 import { NotFound } from './NotFound'
@@ -41,6 +41,12 @@ function Analysis() {
   )
 }
 
+/** Old /analysis links: the board now lives at the root. */
+function ToAnalysis() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/', search }} replace />
+}
+
 const review = {
   element: (
     <Suspense
@@ -62,12 +68,13 @@ export const router = createBrowserRouter([
     // The load page, the lists and anything else that fails to render: the app's own error state.
     errorElement: <RouteError />,
     children: [
-      { path: '/', element: <LoadPage /> },
+      { path: '/', element: <Analysis />, errorElement: <RouteError /> },
+      { path: '/review', element: <LoadPage /> },
       { path: '/:site/:username', element: <GameListPage /> },
       { path: '/review/lichess/:gameId', ...review },
       { path: '/review/chesscom/:username/:gameId', ...review },
       { path: '/review/pgn', ...review },
-      { path: '/analysis', element: <Analysis />, errorElement: <RouteError /> },
+      { path: '/analysis', element: <ToAnalysis /> },
       { path: '*', element: <NotFound /> },
     ],
   },

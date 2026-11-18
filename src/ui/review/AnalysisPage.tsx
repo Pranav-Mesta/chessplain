@@ -79,7 +79,7 @@ export function AnalysisPage() {
   )
 
   return (
-    <Shell docTitle="Analysis" actions={actions} busy={!ready}>
+    <Shell docTitle="Analysis" heading={<span className="tb-title">Analysis</span>} actions={actions} busy={!ready}>
       <h1 className="visually-hidden">Analysis board</h1>
       <div className="rv" data-board={boardTheme(settings.boardTheme)} data-engine={engine ?? undefined}>
         <div className="rv-board">

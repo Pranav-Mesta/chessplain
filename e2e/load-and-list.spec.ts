@@ -18,7 +18,7 @@ test('a username with Lichess selected opens /lichess/<name> and lists the games
   await mockApi(page, {
     'https://lichess.org/api/games/user/penguingim1?': { body: fixture('api/lichess-games.ndjson') },
   })
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill('penguingim1')
   await page.getByRole('button', { name: 'Lichess' }).click()
   await page.getByRole('button', { name: 'Find games' }).click()
@@ -30,7 +30,7 @@ test('a username with Lichess selected opens /lichess/<name> and lists the games
 
 test('pasting the Opera PGN opens /review/pgn# with the game in the hash', async ({ page }) => {
   const opera = fixture('pgn/opera.pgn')
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).focus()
   await page.evaluate((text) => {
     const dt = new DataTransfer()
@@ -46,7 +46,7 @@ test('pasting the Opera PGN opens /review/pgn# with the game in the hash', async
 
 test('a bad PGN highlights the move and offers the legal part', async ({ page }) => {
   const bad = fixture('pgn/opera.pgn').replace('12. O-O-O', '12. Nxe9')
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill(bad)
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(page.getByText('Move 12 can’t be read: e9 isn’t a square.')).toBeVisible()
@@ -59,14 +59,14 @@ test('a bad PGN highlights the move and offers the legal part', async ({ page })
 })
 
 test('a Lichess game link opens /review/lichess/<id>', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill('https://lichess.org/rF6gn01H')
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(page).toHaveURL(/\/review\/lichess\/rF6gn01H$/)
 })
 
 test('a Chess.com game link asks whose game it is, then opens the review', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill('https://www.chess.com/game/live/184737879616')
   await page.getByRole('textbox', { name: 'Chess.com username' }).fill('Hikaru')
   await page.getByRole('button', { name: 'Review' }).click()
@@ -75,12 +75,12 @@ test('a Chess.com game link asks whose game it is, then opens the review', async
 
 test('an unknown user shows not found with a way forward', async ({ page }) => {
   await mockApi(page, {})
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill('nobody_here')
   await page.getByRole('button', { name: 'Find games' }).click()
   await expect(page.getByText('No Chess.com player called nobody_here.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Search Lichess' })).toBeVisible()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   // the field stays editable: fixing the name clears the error
   await field(page).fill('nobody_her')
   await expect(page.getByText('No Chess.com player called nobody_here.')).toHaveCount(0)
@@ -89,7 +89,7 @@ test('an unknown user shows not found with a way forward', async ({ page }) => {
   await page.goto('/chesscom/nobody_here')
   await expect(page.getByRole('heading', { name: 'No Chess.com player called nobody_here' })).toBeVisible()
   await page.getByRole('link', { name: 'Edit username' }).click()
-  await expect(page).toHaveURL(/\/\?/)
+  await expect(page).toHaveURL(/\/review\?/)
   await expect(field(page)).toHaveValue('nobody_here')
 })
 
@@ -111,7 +111,7 @@ test('recent players appear as chips after a visit', async ({ page }) => {
   await mockApi(page, northfile())
   await page.goto('/chesscom/northfile')
   await expect(rows(page).first()).toBeVisible()
-  await page.getByRole('link', { name: 'Chessplain' }).click()
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Review' }).click()
   const chip = page.getByRole('link', { name: /northfile.*Chess\.com/ })
   await expect(chip).toBeVisible()
   await chip.click()
@@ -142,7 +142,7 @@ test('filters narrow the rows and live in the URL', async ({ page }) => {
 })
 
 test('a newline around a username does not make it a PGN', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).focus()
   await page.evaluate(() => {
     const dt = new DataTransfer()
@@ -172,14 +172,14 @@ test('a search that finishes after the field changed does not navigate', async (
   await page.route(`${CC_API}/slowpoke/games/2026/10`, (route) =>
     route.fulfill({ status: 200, body: JSON.stringify(ccMonth('slowpoke', 2026, 10, 3)), headers }),
   )
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill('slowpoke')
   await page.getByRole('button', { name: 'Find games' }).click()
   await expect(page.getByRole('button', { name: 'Find games' })).toBeDisabled()
   await field(page).fill('slowpoke2')
   release()
   await expect(page.getByRole('button', { name: 'Find games' })).toBeEnabled()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   await expect(field(page)).toHaveValue('slowpoke2')
 })
 
@@ -208,7 +208,7 @@ test('a filter that matches nothing stops after three pages and offers Load more
 })
 
 test('Continue lists the five latest reviews and links to each', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/review')
   await expect(field(page)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Continue' })).toHaveCount(0)
   await page.evaluate(() => {
@@ -294,7 +294,7 @@ test('an unknown route says so and links home', async ({ page }) => {
   await page.goto('/no/such/page/here')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await page.getByRole('link', { name: 'Review a game' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
 })
 
 test('a page that fails to render shows the app’s error state', async ({ page }) => {
@@ -311,7 +311,7 @@ test('a page that fails to render shows the app’s error state', async ({ page 
 
 test('a paste of several games says the first one opens, and opens it', async ({ page }) => {
   const two = `${fixture('pgn/opera.pgn')}\n\n${fixture('pgn/immortal.pgn')}`
-  await page.goto('/')
+  await page.goto('/review')
   await field(page).fill(fixture('pgn/opera.pgn'))
   await expect(page.getByText(/First of \d+ games/)).toHaveCount(0)
   await field(page).fill(two)

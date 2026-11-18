@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/* The free analysis board, reached from the top bar, with the real Stockfish build. */
+/* The analysis board (the home screen) and the side navigation, with the real Stockfish build. */
 
 const board = (page: Page) => page.getByTestId('board')
 const mainMoves = (page: Page) => page.locator('.ss-row .mv[data-id]')
@@ -34,13 +34,9 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('the top bar opens a fresh board with engine lines; moves build the main line and side lines', async ({ page }) => {
+test('the board is the home screen; the side nav leads to Review and back to a fresh board', async ({ page }) => {
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Sections' })
-  await expect(nav.getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page')
-  await nav.getByRole('link', { name: 'Analysis' }).click()
-
-  await expect(page).toHaveURL(/\/analysis$/)
   await expect(nav.getByRole('link', { name: 'Analysis' })).toHaveAttribute('aria-current', 'page')
   await expect(board(page)).toBeVisible()
   await expect(page.locator('.lines .line').first()).toBeVisible({ timeout: 30_000 })
@@ -48,7 +44,7 @@ test('the top bar opens a fresh board with engine lines; moves build the main li
 
   await clickMove(page, 'e2', 'e4')
   await clickMove(page, 'e7', 'e5')
-  await expect(page).toHaveURL(/\?line=e2e4,e7e5$/)
+  await expect(page).toHaveURL(/\/\?line=e2e4,e7e5$/)
   await expect(mainMoves(page)).toHaveCount(2)
 
   await page.keyboard.press('ArrowLeft')
@@ -61,13 +57,38 @@ test('the top bar opens a fresh board with engine lines; moves build the main li
   await expect(page).toHaveURL(/\?line=e2e4,c7c5$/)
   await expect(page.locator('.mv[aria-current="true"]')).toHaveText(/c5/)
 
-  // Opening Analysis again starts over.
-  await nav.getByRole('link', { name: 'Analysis' }).click()
-  await expect(page).toHaveURL(/\/analysis$/)
-  await expect(mainMoves(page)).toHaveCount(0)
-
-  // Back to Review.
+  // Review is the second section.
   await nav.getByRole('link', { name: 'Review' }).click()
+  await expect(page).toHaveURL(/\/review$/)
+  await expect(nav.getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Review a game' })).toBeVisible()
+
+  // Back to Analysis: a fresh board.
+  await nav.getByRole('link', { name: 'Analysis' }).click()
   await expect(page).toHaveURL(/\/$/)
+  await expect(board(page)).toBeVisible()
+  await expect(mainMoves(page)).toHaveCount(0)
+})
+
+test('an old /analysis link lands on the board with its line', async ({ page }) => {
+  await page.goto('/analysis?line=d2d4')
+  await expect(page).toHaveURL(/\/\?line=d2d4$/)
+  await expect(page.locator('.mv[aria-current="true"]')).toHaveText(/d4/)
+})
+
+test('on a phone the menu opens the side nav as a drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(board(page)).toBeVisible()
+  const menu = page.getByRole('button', { name: 'Menu' })
+  await menu.click()
+  const drawer = page.getByRole('dialog', { name: 'Menu' })
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await menu.click()
+  await drawer.getByRole('link', { name: 'Review' }).click()
+  await expect(page).toHaveURL(/\/review$/)
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Review a game' })).toBeVisible()
 })

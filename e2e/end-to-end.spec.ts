@@ -25,7 +25,7 @@ test('username to list to review and back, twice, through history alone', async 
   const calls = await mockApi(page, northfile())
 
   // The page is cross-origin isolated, so the multi-threaded engine is available.
-  const home = await page.goto('/')
+  const home = await page.goto('/review')
   expect(home?.headers()['cross-origin-opener-policy']).toBe('same-origin')
   expect(home?.headers()['cross-origin-embedder-policy']).toBe('require-corp')
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
@@ -71,7 +71,7 @@ test('username to list to review and back, twice, through history alone', async 
   await expect(page).toHaveURL(/\/chesscom\/northfile$/)
   await expect(rows(page)).toHaveCount(40)
   await page.goBack()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/review$/)
   await expect(page.getByRole('textbox', { name: 'Username, game link or PGN' })).toBeVisible()
 
   // opening a review twice never refetched the list, and both reviews are listed under Continue

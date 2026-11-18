@@ -9,7 +9,7 @@ export function NotFound() {
         title="Page not found"
         line="There’s nothing at this address."
         actions={
-          <Link className="btn btn-primary" to="/">
+          <Link className="btn btn-primary" to="/review">
             Review a game
           </Link>
         }

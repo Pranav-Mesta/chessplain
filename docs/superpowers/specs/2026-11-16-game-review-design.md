@@ -65,7 +65,8 @@ Board choice: chessground (GPL, most polished) over react-chessboard (MIT). Owne
 ## Information architecture & routes
 
 ```
-/                                       Load: single smart input + recent usernames
+/                                       Analysis board (home; added 2026-11-18)
+/review                                 Load: single smart input + recent usernames
 /:site/:username                        Game list (site = chesscom | lichess)
 /review/lichess/:gameId                 Review a Lichess game
 /review/chesscom/:username/:gameId      Review a Chess.com game (resolved via archives)

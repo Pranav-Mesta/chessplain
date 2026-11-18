@@ -1,6 +1,16 @@
 /* One 20px grid, 1.75 stroke, round caps. Same drawings as the mockups (docs/mockups/_src/parts.mjs). */
 const PATHS = {
   back: <path d="M11.5 5l-5 5 5 5" />,
+  /* the board with its best-move arrow */
+  analysis: (
+    <>
+      <rect x="3" y="3" width="14" height="14" rx="2.5" />
+      <path d="M7 13l5.5-5.5M8.5 7.25h4.25v4.25" />
+    </>
+  ),
+  /* the eval graph over its baseline */
+  review: <path d="M3 13.5l3.5-4 3 2.5L17 4.5M3 16.5h14" />,
+  menu: <path d="M3.5 6h13M3.5 10h13M3.5 14h13" />,
   next: <path d="M7.5 5l5 5-5 5" />,
   arrow: <path d="M4 10h12M11 5l5 5-5 5" />,
   search: (
