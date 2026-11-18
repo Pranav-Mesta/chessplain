@@ -22,7 +22,7 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - Hosting is static (Cloudflare Pages) with COOP/COEP headers (`public/_headers`, mirrored in the Vite dev/preview servers). Under `require-corp`, load no cross-origin fonts, images or scripts. Fonts are self-hosted.
 - The depth setting never goes below 10 (`MIN_DEPTH` in `src/core/report/analyse.ts`); the review root carries `data-engine` with the engine flavour.
 - Vite splits chessground and the opening book into their own chunks; the shell and load route must not import them (the analysis board at `/` loads them lazily). The book chunk (about 730 kB) is the one allowed above 500 kB.
-- Every dependency and asset must be GPL-3.0 compatible.
+- Every dependency and asset must be GPL-3.0 compatible, except the Not Boring Icons UI icons (see Attribution).
 - Copy: No taglines, helper text or eyebrow labels; hierarchy does the work.
 
 ## Commands
@@ -33,9 +33,11 @@ Free, static, in-browser chess game review. Stockfish runs in a Web Worker; no s
 - `npm run test:slow` unit tests including slow engine tests (`SLOW=1`)
 - `npm run e2e` Playwright (needs `npx playwright install chromium`); builds and serves a fresh preview each run, `E2E_REUSE_SERVER=1` reuses a running one
 - `npm run build:openings` regenerates `src/core/book/openings.json`
+- `npm run build:icons` regenerates `src/ui/icons/nbi-icons.ts` and `nbi-icons.css` from Not Boring Icons (needs `NBI_API_KEY` in the environment; never commit the key). Add an icon by mapping a name in `scripts/fetch-icons.mjs`
 - `npm run build:rating` regenerates `src/core/report/rating-table.json` (streams about 60 MB of Lichess data, roughly 20 minutes; the server throttles each connection; caches samples in git-ignored `.cache/`, `npm run build:rating -- --refit` refits from the cache)
 
 ## Attribution
 
 - Opening book data: lichess-org/chess-openings (CC0), pinned at commit `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`.
+- UI icons: Not Boring Icons (notboringicons.com), animated set, included with the rights holder's permission (owner's ruling, 2026-11-18); not GPL-3.0. Use only these for UI icons, never hand-drawn SVGs or another set. The grade badges and the logo are our own artwork.
 - Game rating table (`src/core/report/rating-table.json`): calibrated from the Lichess open database (CC0), https://database.lichess.org/standard/lichess_db_standard_rated_YYYY-MM.pgn.zst, months 2026-07 to 2026-10, 20,000 eval-annotated games, 5,000 per month (the first part of each month's file, streamed and aborted).
