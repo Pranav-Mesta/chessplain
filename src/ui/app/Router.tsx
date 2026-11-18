@@ -41,6 +41,22 @@ function Analysis() {
   )
 }
 
+const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+
+function Settings() {
+  return (
+    <Suspense
+      fallback={
+        <Shell docTitle="Settings" busy>
+          {null}
+        </Shell>
+      }
+    >
+      <SettingsPage />
+    </Suspense>
+  )
+}
+
 /** Old /analysis links: the board now lives at the root. */
 function ToAnalysis() {
   const { search } = useLocation()
@@ -70,6 +86,7 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: <Analysis />, errorElement: <RouteError /> },
       { path: '/review', element: <LoadPage /> },
+      { path: '/settings', element: <Settings />, errorElement: <RouteError /> },
       { path: '/:site/:username', element: <GameListPage /> },
       { path: '/review/lichess/:gameId', ...review },
       { path: '/review/chesscom/:username/:gameId', ...review },

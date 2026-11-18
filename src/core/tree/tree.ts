@@ -25,6 +25,8 @@ export interface MoveNode {
   fen: string
   mainline: boolean
   userAdded: boolean
+  /** The mover's clock after this move, in seconds, when the game recorded it ([%clk]). */
+  clock?: number
 }
 
 export interface GameTree {

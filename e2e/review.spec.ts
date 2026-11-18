@@ -368,7 +368,7 @@ test('a phone gets no sideways scroll and thumb-reach controls', async ({ page }
   }
   await page.getByRole('button', { name: 'Next move' }).click()
   await expect(board(page)).toHaveAttribute('data-fen', /4P3/)
-  for (const tab of ['Report', 'Settings']) {
+  for (const tab of ['Report']) {
     await page.getByRole('tab', { name: tab }).click()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
     const box = (await page.getByRole('button', { name: 'Next move' }).boundingBox())!
@@ -444,10 +444,17 @@ test('f flips the board and keys are ignored while typing in a field', async ({ 
   await open(page)
   await press(page, 'f')
   await expect(board(page)).toHaveAttribute('data-orientation', 'black')
-  await page.getByRole('tab', { name: 'Settings' }).click()
-  await page.getByLabel('Depth').focus()
+  // a field that takes typing keeps the keys
+  await page.evaluate(() => {
+    const field = document.createElement('input')
+    field.setAttribute('aria-label', 'Scratch field')
+    document.querySelector('main')!.append(field)
+  })
+  await page.getByLabel('Scratch field').focus()
   await press(page, 'ArrowRight')
+  await press(page, 'f')
   await expect(current(page)).toHaveCount(0)
+  await expect(board(page)).toHaveAttribute('data-orientation', 'black')
   await page.getByRole('tab', { name: 'Review' }).click()
   // a focused tab keeps the arrows for itself; with focus elsewhere they step the game
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
@@ -468,13 +475,11 @@ test('the tabs are a roving tablist: arrows, Home and End move between them and 
   await expect(tab('Report')).toBeFocused()
   await expect(tab('Report')).toHaveAttribute('tabindex', '0')
   await expect(tab('Review')).toHaveAttribute('tabindex', '-1')
-  await press(page, 'End')
-  await expect(tab('Settings')).toBeFocused()
-  await expect(tab('Settings')).toHaveAttribute('aria-selected', 'true')
   await press(page, 'ArrowRight')
   await expect(tab('Review')).toBeFocused()
-  await press(page, 'ArrowLeft')
-  await expect(tab('Settings')).toBeFocused()
+  await press(page, 'End')
+  await expect(tab('Report')).toBeFocused()
+  await expect(tab('Report')).toHaveAttribute('aria-selected', 'true')
   await press(page, 'Home')
   await expect(tab('Review')).toBeFocused()
   await expect(tab('Review')).toHaveAttribute('aria-selected', 'true')
@@ -499,27 +504,22 @@ test('arrow keys on the focused eval graph move the cursor once per press', asyn
   await expect(graph).toHaveAttribute('aria-valuenow', '0')
 })
 
-test('the depth slider starts at the analysis minimum and a pending change survives leaving the tab', async ({ page }) => {
-  await open(page)
-  await page.getByRole('tab', { name: 'Settings' }).click()
-  const depth = page.getByLabel('Depth')
-  await expect(depth).toHaveAttribute('min', '10')
-  await expect(depth).toHaveAttribute('max', '20')
-  await depth.focus()
+test('both players’ clocks follow the cursor, and the side to move is marked', async ({ page }) => {
+  await open(page, fixture('pgn/clocks.pgn'))
+  const white = page.locator('.pclock', { hasText: 'White clock' })
+  const black = page.locator('.pclock', { hasText: 'Black clock' })
+  await expect(white).toHaveCount(0)
   await press(page, 'ArrowRight')
-  await expect(depth).toHaveValue('11')
-  // leave inside the 400 ms debounce window
-  await page.getByRole('tab', { name: 'Review' }).click()
-  await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('chessplain:settings') ?? '{}').depth))
-    .toBe(11)
-})
-
-test('a stored depth below the minimum is raised to it', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('chessplain:settings', JSON.stringify({ depth: 6 })))
-  await open(page)
-  await page.getByRole('tab', { name: 'Settings' }).click()
-  await expect(page.getByLabel('Depth')).toHaveValue('10')
+  await expect(white).toHaveText('White clock 3:00')
+  await expect(black).toHaveCount(0)
+  await press(page, 'ArrowRight')
+  await press(page, 'ArrowRight')
+  await expect(white).toHaveText('White clock 2:57')
+  await expect(black).toHaveText('Black clock 2:59')
+  await expect(black).toHaveAttribute('data-active', 'true')
+  await expect(white).not.toHaveAttribute('data-active')
+  await press(page, 'Home')
+  await expect(white).toHaveCount(0)
 })
 
 test('a review chunk that fails to load shows a retry that reloads', async ({ page }) => {

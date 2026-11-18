@@ -4,7 +4,9 @@ import {
   ChildNode,
   Node,
   emptyHeaders,
+  makeComment,
   makePgn,
+  parseComment,
   parsePgn as parseChessopsPgn,
   startingPosition,
   type Game,
@@ -74,7 +76,16 @@ export function pgnGameCount(text: string): number {
   return games
 }
 
-/** Parses the first game in `text` into a tree (see pgnGameCount). Comments and annotations are dropped. */
+/** The [%clk] in a move's comments, in seconds. */
+function clockOf(comments: string[] | undefined): number | undefined {
+  for (const c of comments ?? []) {
+    const clock = parseComment(c).clock
+    if (clock !== undefined) return clock
+  }
+  return undefined
+}
+
+/** Parses the first game in `text` into a tree (see pgnGameCount). Clocks ([%clk]) are kept; other comments and annotations are dropped. */
 export function parsePgn(text: string): GameTree {
   if (text.trim() === '') throw new PgnError('Empty PGN')
   const game = parseChessopsPgn(text, emptyHeaders)[0]
@@ -118,6 +129,8 @@ export function parsePgn(text: string): GameTree {
         mainline: main,
         userAdded: false,
       }
+      const clock = clockOf(child.data.comments)
+      if (clock !== undefined) nodes[id]!.clock = clock
       const parent = get(parentId)
       nodes[parentId] = { ...parent, children: [...parent.children, id] }
     }
@@ -147,11 +160,14 @@ export function parsePgn(text: string): GameTree {
   return { nodes, rootFen, headers: Object.fromEntries(game.headers) }
 }
 
-/** Serialises the tree (user-added lines included, as variations) to PGN. */
+/** Serialises the tree (user-added lines included, as variations, and clocks) to PGN. */
 export function toPgn(tree: GameTree): string {
   const build = (id: NodeId): ChildNode<PgnNodeData>[] =>
     getNode(tree, id).children.map((c) => {
-      const node = new ChildNode<PgnNodeData>({ san: getNode(tree, c).san })
+      const n = getNode(tree, c)
+      const node = new ChildNode<PgnNodeData>(
+        n.clock === undefined ? { san: n.san } : { san: n.san, comments: [makeComment({ clock: n.clock })] },
+      )
       node.children = build(c)
       return node
     })

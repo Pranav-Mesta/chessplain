@@ -5,7 +5,8 @@ import * as chesscom from '../../core/data/chesscom'
 import * as lichess from '../../core/data/lichess'
 import { DataError, type GameSummary } from '../../core/data/types'
 import { PgnError, parsePgn } from '../../core/tree/pgn'
-import type { GameTree } from '../../core/tree/tree'
+import { clocksAt, formatClock } from '../../core/tree/clock'
+import { sideToMove, type GameTree } from '../../core/tree/tree'
 import type { Source } from '../../state/review'
 import { chesscomKey, goToLine, lineFromSearch, shareUrl, syncUrl, writeCursor } from '../../state/url'
 import { Shell } from '../app/Shell'
@@ -20,7 +21,7 @@ import { EvalGraph } from './EvalGraph'
 import { gameInfo, material, pgnKey, tabTarget, type GameInfo } from './model'
 import { MoveList, MoveStrip } from './MoveList'
 import { ReportTab } from './ReportTab'
-import { SettingsTab, boardTheme } from './SettingsTab'
+import { boardTheme } from '../settings/boards'
 import { playSound } from './sound'
 import { TopMoves } from './TopMoves'
 import { useKeys } from './useKeys'
@@ -253,6 +254,19 @@ export function useMoveSounds() {
 
 const ROLE: Record<string, string> = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
 
+/** The side's clock at the cursor; the side to move's clock is lit, like a running chess clock. */
+function PlayerClock({ color }: { color: 'white' | 'black' }) {
+  const seconds = useReview((s) => (s.tree ? clocksAt(s.tree, s.cursor)[color] : undefined))
+  const toMove = useReview((s) => (s.tree ? sideToMove(s.tree.nodes[s.cursor]?.fen ?? s.tree.rootFen) === color : false))
+  if (seconds === undefined) return null
+  return (
+    <span className="pclock" data-active={toMove || undefined} data-low={seconds < 20 || undefined}>
+      <span className="visually-hidden">{color === 'white' ? 'White' : 'Black'} clock </span>
+      {formatClock(seconds)}
+    </span>
+  )
+}
+
 export function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: GameInfo }) {
   const fen = useReview((s) => (s.tree ? s.tree.nodes[s.cursor]?.fen : undefined))
   const m = useMemo(() => (fen ? material(fen) : null), [fen])
@@ -269,13 +283,14 @@ export function PlayerStrip({ color, info }: { color: 'white' | 'black'; info: G
         {caps.map((r, i) => createElement('piece', { key: i, className: `${ROLE[r]} ${other}` }))}
       </span>
       {lead > 0 && <span className="pdiff">+{lead}</span>}
+      <PlayerClock color={color} />
     </div>
   )
 }
 
 /* ------------------------------------------------------------------- panel */
 
-const TABS = { review: ['Review', 'Report', 'Settings'], analysis: ['Analysis', 'Settings'] } as const
+const TABS = { review: ['Review', 'Report'], analysis: ['Analysis'] } as const
 type Tab = (typeof TABS)[keyof typeof TABS][number]
 
 function PanelError() {
@@ -377,7 +392,7 @@ export function Panel({
           onClick={() => setFull((f) => !f)}
         />
       </div>
-      <div className="tabs" role="tablist" aria-label="Panel">
+      <div className="tabs" role="tablist" aria-label="Panel" hidden={tabs.length < 2}>
         {tabs.map((t, i) => (
           <button
             key={t}
@@ -397,7 +412,12 @@ export function Panel({
         ))}
       </div>
       <PanelError />
-      <div className={`pbody pbody-${tab.toLowerCase()}`} role="tabpanel" id={`tp-${tab}`} aria-labelledby={`tab-${tab}`}>
+      <div
+        className={`pbody pbody-${tab.toLowerCase()}`}
+        role={tabs.length > 1 ? 'tabpanel' : undefined}
+        id={`tp-${tab}`}
+        aria-labelledby={tabs.length > 1 ? `tab-${tab}` : undefined}
+      >
         {tab === 'Review' && (
           <>
             <CoachLine />
@@ -417,7 +437,6 @@ export function Panel({
           </>
         )}
         {tab === 'Report' && <ReportTab info={info} onCopy={onCopy} onShare={onShare} />}
-        {tab === 'Settings' && <SettingsTab />}
       </div>
       <Controls keyMoments={mode === 'review'} />
     </section>

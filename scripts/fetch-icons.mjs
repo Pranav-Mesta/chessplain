@@ -35,6 +35,8 @@ const ICONS = {
   share: 'share',
   close: 'close',
   check: 'check',
+  settings: 'settings-01',
+  play: 'play',
 }
 
 const BASE = 'https://www.notboringicons.com/api/v1'

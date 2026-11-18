@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Icon, Logo, type IconName } from '../icons/Icon'
-import { setTheme, useTheme } from './theme'
 import './shell.css'
 
 export interface ShellProps {
@@ -28,6 +27,19 @@ export interface ShellProps {
 type Section = { to: string; label: string; icon: IconName; match: (path: string) => boolean }
 
 /** Analysis first: it is the home screen. Review covers loading, game lists and reviews. */
+const SETTINGS: Section = { to: '/settings', label: 'Settings', icon: 'settings', match: (p) => p.startsWith('/settings') }
+
+function NavItem({ s, here, onNavigate }: { s: Section; here: boolean; onNavigate?: () => void }) {
+  return (
+    <Link className="sn-item" to={s.to} aria-current={here ? 'page' : undefined} onClick={onNavigate}>
+      <span className="sn-icon">
+        <Icon name={s.icon} />
+      </span>
+      <span className="sn-label">{s.label}</span>
+    </Link>
+  )
+}
+
 const SECTIONS: Section[] = [
   { to: '/', label: 'Analysis', icon: 'analysis', match: (p) => p === '/' || p.startsWith('/analysis') },
   {
@@ -37,23 +49,6 @@ const SECTIONS: Section[] = [
     match: (p) => p.startsWith('/review') || /^\/(chesscom|lichess)\/[^/]+\/?$/.test(p),
   },
 ]
-
-function ThemeItem() {
-  const [, effective] = useTheme()
-  const next = effective === 'dark' ? 'light' : 'dark'
-  return (
-    <button
-      type="button"
-      className="sn-item sn-theme"
-      aria-label={`Switch to ${next} theme`}
-      title={`Switch to ${next} theme`}
-      onClick={() => setTheme(next)}
-    >
-      <Icon name={effective === 'dark' ? 'sun' : 'moon'} />
-      <span className="sn-label">{next === 'dark' ? 'Dark theme' : 'Light theme'}</span>
-    </button>
-  )
-}
 
 /** The side navigation: a rail on tablets and laptops, a full sidebar on wide screens, a drawer on phones. */
 function SideNav({ onNavigate }: { onNavigate?: () => void }) {
@@ -65,22 +60,14 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         <span className="sn-word">Chessplain</span>
       </Link>
       <ul className="sn-list">
-        {SECTIONS.map((s) => {
-          const here = s.match(pathname)
-          return (
-            <li key={s.to}>
-              <Link className="sn-item" to={s.to} aria-current={here ? 'page' : undefined} onClick={onNavigate}>
-                <span className="sn-icon">
-                  <Icon name={s.icon} />
-                </span>
-                <span className="sn-label">{s.label}</span>
-              </Link>
-            </li>
-          )
-        })}
+        {SECTIONS.map((s) => (
+          <li key={s.to}>
+            <NavItem s={s} here={s.match(pathname)} onNavigate={onNavigate} />
+          </li>
+        ))}
       </ul>
       <div className="sn-foot">
-        <ThemeItem />
+        <NavItem s={SETTINGS} here={SETTINGS.match(pathname)} onNavigate={onNavigate} />
       </div>
     </nav>
   )

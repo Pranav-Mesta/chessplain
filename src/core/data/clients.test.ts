@@ -142,7 +142,7 @@ describe('lichess', () => {
   const LI = 'https://lichess.org/api/games/user/penguingim1?max=50'
   it('parses ndjson and sets next to oldest createdAt - 1', async () => {
     const calls = fake({
-      [`${LI}&pgnInJson=true&opening=true&clocks=false&evals=false`]: json(fx('lichess-games.ndjson')),
+      [`${LI}&pgnInJson=true&opening=true&clocks=true&evals=false`]: json(fx('lichess-games.ndjson')),
     })
     const r = await lichess.listGames(' Penguingim1 ')
     expect(calls.length).toBe(1)
@@ -159,29 +159,29 @@ describe('lichess', () => {
   it('sets next to oldest createdAt - 1 on a full page of 50', async () => {
     const one = JSON.parse(fx('lichess-game.json'))
     const lines = Array.from({ length: 50 }, (_, i) => JSON.stringify({ ...one, id: `g${i}`, createdAt: 1000 - i }))
-    fake({ [`${LI}&pgnInJson=true&opening=true&clocks=false&evals=false`]: json(lines.join('\n')) })
+    fake({ [`${LI}&pgnInJson=true&opening=true&clocks=true&evals=false`]: json(lines.join('\n')) })
     expect((await lichess.listGames('penguingim1')).next).toBe(951 - 1)
   })
   it('uses * without result or winner unless drawn', async () => {
     const one = JSON.parse(fx('lichess-game.json'))
     const base = { ...one, pgn: '', winner: undefined }
     fake({
-      'https://lichess.org/game/export/aaaaaaaa?pgnInJson=true&opening=true': json(JSON.stringify({ ...base, status: 'started' })),
-      'https://lichess.org/game/export/bbbbbbbb?pgnInJson=true&opening=true': json(JSON.stringify({ ...base, status: 'stalemate' })),
+      'https://lichess.org/game/export/aaaaaaaa?pgnInJson=true&opening=true&clocks=true': json(JSON.stringify({ ...base, status: 'started' })),
+      'https://lichess.org/game/export/bbbbbbbb?pgnInJson=true&opening=true&clocks=true': json(JSON.stringify({ ...base, status: 'stalemate' })),
     })
     expect((await lichess.getGame('aaaaaaaa')).result).toBe('*')
     expect((await lichess.getGame('bbbbbbbb')).result).toBe('1/2-1/2')
   })
   it('passes until and returns no next on an empty page', async () => {
-    const calls = fake({ [`${LI}&until=5&pgnInJson=true&opening=true&clocks=false&evals=false`]: json('') })
+    const calls = fake({ [`${LI}&until=5&pgnInJson=true&opening=true&clocks=true&evals=false`]: json('') })
     expect(await lichess.listGames('penguingim1', 5)).toEqual({ games: [] })
     expect(calls).toHaveLength(1)
   })
   it('getGame maps a single game; no moves -> hasMoves false; 404 -> not_found', async () => {
     const one = JSON.parse(fx('lichess-game.json'))
     fake({
-      'https://lichess.org/game/export/rF6gn01H?pgnInJson=true&opening=true': json(JSON.stringify(one)),
-      'https://lichess.org/game/export/zzzzzzzz?pgnInJson=true&opening=true': json(
+      'https://lichess.org/game/export/rF6gn01H?pgnInJson=true&opening=true&clocks=true': json(JSON.stringify(one)),
+      'https://lichess.org/game/export/zzzzzzzz?pgnInJson=true&opening=true&clocks=true': json(
         JSON.stringify({ ...one, id: 'zzzzzzzz', variant: 'chess960', moves: '', status: 'aborted' }),
       ),
     })

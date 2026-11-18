@@ -74,7 +74,7 @@ export async function listGames(
   until?: number,
 ): Promise<{ games: GameSummary[]; next?: number }> {
   const u = normaliseUsername(username)
-  const q = `max=${PAGE}${until === undefined ? '' : `&until=${until}`}&pgnInJson=true&opening=true&clocks=false&evals=false`
+  const q = `max=${PAGE}${until === undefined ? '' : `&until=${until}`}&pgnInJson=true&opening=true&clocks=true&evals=false`
   const text = await getText(`${BASE}/api/games/user/${u}?${q}`, 'application/x-ndjson')
   const raw: RawGame[] = []
   for (const line of text.split('\n')) {
@@ -91,5 +91,5 @@ export async function listGames(
 }
 
 export async function getGame(id: string): Promise<GameSummary> {
-  return toSummary(await getJson<RawGame>(`${BASE}/game/export/${encodeURIComponent(id)}?pgnInJson=true&opening=true`))
+  return toSummary(await getJson<RawGame>(`${BASE}/game/export/${encodeURIComponent(id)}?pgnInJson=true&opening=true&clocks=true`))
 }

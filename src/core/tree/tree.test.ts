@@ -86,9 +86,11 @@ describe('parsePgn', () => {
     expect(mainline(t)[0]!.san).toBe('e8=Q')
   })
 
-  it('ignores comments and clocks', () => {
+  it('keeps clocks and drops other comments', () => {
     const t = parsePgn(fx('clocks'))
     expect(mainline(t).map((n) => n.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6'])
+    expect(mainline(t).map((n) => n.clock)).toEqual([180, 179, 177, 175])
+    expect(nd(t, '').clock).toBeUndefined()
   })
 
   it('accepts headers-only', () => {
