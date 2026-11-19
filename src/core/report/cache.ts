@@ -22,7 +22,9 @@ function db() {
 /** A game's tree with its user side lines, stamped with when it was saved (ms, monotonic per page). */
 export type SavedLines = GameTree & { savedAt?: number }
 
-const reportKey = (gameKey: string, depth: number) => `${gameKey}@${depth}`
+/** Bump when grading changes, so reports saved under the old rules are analysed again. */
+const GRADING = 2
+const reportKey = (gameKey: string, depth: number) => `${gameKey}@${depth}#g${GRADING}`
 
 export const cache = {
   async get(gameKey: string, depth: number): Promise<GameReport | undefined> {

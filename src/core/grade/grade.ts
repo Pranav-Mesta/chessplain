@@ -36,6 +36,8 @@ export interface MoveContext {
    * (see backedUpWins). When given, these replace the raw first-line wins.
    */
   values?: { before: number; after: number }
+  /** the mover's rating (the game's Elo header), which loosens how near best a Brilliant must be */
+  rating?: number
 }
 
 export interface Graded {
@@ -64,6 +66,18 @@ export function gradeForLoss(loss: number): Grade {
 
 // Already winning by more than this, a sacrifice is not brilliant (so 16.Qb8+ with mate in 2 is great).
 const BRILLIANT_MAX_WIN_BEFORE = 97
+// A sacrifice is brilliant when it is best or close to it. "Close" is Excellent (under 2% lost)
+// for strong or unknown players, widening linearly to the top of Inaccuracy (under 10%) at 1000
+// and below, so lower-rated players see them more often, as on Chess.com.
+const BRILLIANT_STRONG_RATING = 2200
+const BRILLIANT_WEAK_RATING = 1000
+
+/** Win% a sacrifice may lose against the best move and still be brilliant, for a mover's rating. */
+export function brilliantTolerance(rating?: number): number {
+  if (rating === undefined || !(rating > 0)) return EXCELLENT_MAX
+  const t = (BRILLIANT_STRONG_RATING - rating) / (BRILLIANT_STRONG_RATING - BRILLIANT_WEAK_RATING)
+  return EXCELLENT_MAX + (INACCURACY_MAX - EXCELLENT_MAX) * Math.min(1, Math.max(0, t))
+}
 const GREAT_GAP = 10
 // The second line leaving the mover at least this well off means the move was not critical.
 // With the gap, this also covers Chess.com's other great moves: losing to equal, and equal
@@ -176,7 +190,7 @@ export function classify(ctx: MoveContext, facts: BoardFacts = new BoardFacts(ct
   if (facts.forced) return out('best')
 
   if (
-    (isBest || winLoss < EXCELLENT_MAX) &&
+    (isBest || winLoss < brilliantTolerance(ctx.rating)) &&
     winBefore <= BRILLIANT_MAX_WIN_BEFORE &&
     winAfter >= 50 &&
     facts.sacrifice

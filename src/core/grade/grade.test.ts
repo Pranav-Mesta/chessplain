@@ -4,7 +4,7 @@ import { parsePgn } from '../tree/pgn'
 import { fixture } from '../tree/test-fixtures'
 import { mainline } from '../tree/tree'
 import { isSacrifice } from './brilliant'
-import { classify, gradeForLoss, type Grade, type MoveContext } from './grade'
+import { brilliantTolerance, classify, gradeForLoss, type Grade, type MoveContext } from './grade'
 
 const K = 0.00368208
 /** Centipawns giving the side to move a win chance of `win`. */
@@ -354,6 +354,37 @@ describe('classify brilliant', () => {
 
   it('a sacrifice that leaves the mover losing is not brilliant', () => {
     expect(classify(ctx(200)).grade).not.toBe('brilliant')
+  })
+
+  describe('near-best sacrifices, by rating', () => {
+    // 10.Nxb5 when another move was better: 6% lost, not near enough without a rating.
+    const near = (rating?: number): MoveContext => ({
+      ...ctx(-429),
+      before: [
+        line(1, { cp: 600 }, ['g5f6', 'e7f6', 'c3b5', 'c6b5']),
+        line(2, { cp: 432 }, ['c3b5', 'e7b4', 'b3b4', 'f8b4', 'c2c3', 'c6b5']),
+      ],
+      values: { before: 80, after: 74 },
+      rating,
+    })
+
+    it('is not brilliant for a strong or unknown player', () => {
+      expect(classify(near()).grade).not.toBe('brilliant')
+      expect(classify(near(2400)).grade).not.toBe('brilliant')
+    })
+
+    it('is brilliant for a lower-rated player', () => {
+      expect(classify(near(1066)).grade).toBe('brilliant')
+    })
+
+    it('the allowance widens from Excellent at 2200 to Inaccuracy at 1000', () => {
+      expect(brilliantTolerance()).toBe(2)
+      expect(brilliantTolerance(2600)).toBe(2)
+      expect(brilliantTolerance(2200)).toBe(2)
+      expect(brilliantTolerance(1600)).toBeCloseTo(6)
+      expect(brilliantTolerance(1000)).toBe(10)
+      expect(brilliantTolerance(400)).toBe(10)
+    })
   })
 
   it('a sacrifice when already winning by more than 97% is not brilliant', () => {

@@ -126,6 +126,12 @@ function build(
     return sideToMove(fen) === 'white' ? v : 100 - v
   })
 
+  const elo = (v: string | undefined) => {
+    const n = Number(v)
+    return Number.isInteger(n) && n > 0 ? n : undefined
+  }
+  const ratings = { white: elo(tree.headers['WhiteElo']), black: elo(tree.headers['BlackElo']) }
+
   let prev: Grade | null = null
   for (let i = 0; i + 1 < known; i++) {
     const m = moves[i]
@@ -141,6 +147,7 @@ function build(
       prevUci: i > 0 ? moves[i - 1]?.uci : undefined,
       prevWasCapture: i > 0 ? (moves[i - 1]?.san.includes('x') ?? false) : undefined,
       values: { before: backed[i] ?? 50, after: 100 - (backed[i + 1] ?? 50) },
+      rating: ratings[mover],
     }
     const facts = (memo.facts[i] ??= new BoardFacts(ctx))
     const g = classify(ctx, facts)
