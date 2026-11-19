@@ -42,6 +42,11 @@ export interface AnalyseOptions {
   gameKey: string
   signal: AbortSignal
   onProgress: (r: GameReport, done: number, total: number) => void
+  /**
+   * More engines for the full-depth pass, each taking the next position not yet searched (a game
+   * of 80 positions at depth 16: 29 s on one engine, 15 s on three, 11 s on five).
+   */
+  helpers?: EngineClient[]
 }
 
 const GRADES: Grade[] = [
@@ -283,14 +288,15 @@ export async function analyseGame(
     }
   }
 
-  const onAbort = () => engine.stop()
+  const engines = [engine, ...(opts.helpers ?? [])]
+  const onAbort = () => engines.forEach((e) => e.stop())
   opts.signal.addEventListener('abort', onAbort)
   const memo: Memo = { explanations: [], facts: [] }
   let known = 0
   while (known < total && lines[known] !== undefined) known++
   // Reports from before the quick pass have no `refined`: all they analysed was full depth.
   let refined = Math.min(known, cached?.refined ?? stored)
-  const savedProgress = stored + refined
+  let saved = stored + refined
   let last: GameReport | undefined
   const snapshot = () => (last = build(tree, moves, fens, opts, lines, known, refined, memo))
   const fresh = () => (last?.analysed === known && last.refined === refined ? last : snapshot())
@@ -299,25 +305,30 @@ export async function analyseGame(
     const scale = 1 / QUICK_WEIGHT
     opts.onProgress(r, known + refined * (scale - 1), total * scale)
   }
+  /** Set when one of the engines has failed: the others are stopped, and what they return is not kept. */
+  let failed = false
   /** Search one position; false when stopped. Game-over positions have no lines. */
-  const search = async (i: number, depth: number): Promise<boolean> => {
+  const search = async (i: number, depth: number, on = engine): Promise<boolean> => {
     const fen = fens[i] as string
     if (isTerminal(fen)) {
       lines[i] = []
       return true
     }
     // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
-    const result = await engine.analyse(fen, { depth, multipv: 2 })
-    if (opts.signal.aborted) return false // a stopped search is not a finished one
+    const result = await on.analyse(fen, { depth, multipv: 2 })
+    if (opts.signal.aborted || failed) return false // a stopped search is not a finished one
     if (result.length === 0) throw new EngineError('engine returned no lines')
     lines[i] = result
     return true
   }
-  /** Saved every SAVE_EVERY positions and on each pass's last, while ahead of the cache. */
-  const step = async (count: number, end: number) => {
+  /** Saved every SAVE_EVERY positions and at the end of the quick pass, while ahead of the cache. */
+  const step = async () => {
     const r = snapshot()
-    const ahead = known + refined > savedProgress
-    if (ahead && (count % SAVE_EVERY === 0 || count === end) && !r.complete) await saveReport(r)
+    const now = known + refined
+    if (!r.complete && now > saved && (now - saved >= SAVE_EVERY || (twoPass && refined === 0 && known === total))) {
+      saved = now
+      await saveReport(r)
+    }
     progress(r)
     if (!r.complete) await yieldToEventLoop()
   }
@@ -333,19 +344,40 @@ export async function analyseGame(
       // Quick searches take milliseconds: rebuilding and redrawing the report after each one would
       // cost more than the searches themselves.
       if (twoPass && known < total && Date.now() - shown < QUICK_REPORT_MS) continue
-      await step(known, total)
+      await step()
       shown = Date.now()
     }
-    while (twoPass && known === total && refined < total && !opts.signal.aborted) {
-      if (!(await search(refined, opts.depth))) break
-      // New lines at this position: board checks and explanations of the moves into and out of it
-      // were built from the quick ones.
-      for (const ply of [refined - 1, refined]) {
-        delete memo.facts[ply]
-        delete memo.explanations[ply]
+    if (twoPass && known === total && refined < total && !opts.signal.aborted) {
+      // Each engine takes the next position not yet searched; `refined` advances over the prefix
+      // whose searches have all come back.
+      const deep: boolean[] = []
+      let next = refined
+      const work = async (on: EngineClient) => {
+        while (next < total && !opts.signal.aborted && !failed) {
+          const i = next++
+          if (!(await search(i, opts.depth, on))) return
+          // New lines at this position: board checks and explanations of the moves into and out
+          // of it were built from the quick ones.
+          for (const ply of [i - 1, i]) {
+            delete memo.facts[ply]
+            delete memo.explanations[ply]
+          }
+          deep[i] = true
+          while (deep[refined]) refined++
+          await step()
+        }
       }
-      refined++
-      await step(refined, total)
+      const runs = engines.map((on) =>
+        work(on).catch((e: unknown) => {
+          // One engine failing ends the run: stop the others, then report the failure.
+          if (!failed) engines.forEach((x) => x !== on && x.stop())
+          failed = true
+          throw e
+        }),
+      )
+      const results = await Promise.allSettled(runs)
+      const err = results.find((r) => r.status === 'rejected')
+      if (err) throw (err as PromiseRejectedResult).reason
     }
   } catch (err) {
     await saveReport(fresh())

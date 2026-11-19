@@ -537,3 +537,37 @@ describe('analyseGame above the quick depth', () => {
     expect(e2.calls).toHaveLength(plies - 12)
   })
 })
+
+describe('analyseGame with helper engines', () => {
+  const opts = (gameKey: string, helpers: EngineClient[], signal = new AbortController().signal) =>
+    ({ depth: 16, gameKey, signal, onProgress: noop, helpers })
+
+  it('shares the full-depth pass and grades the same as one engine', async () => {
+    const main = new FakeEngine()
+    const helpers = [new FakeEngine(), new FakeEngine()]
+    const r = await analyseGame(tree, main, opts(key(), helpers))
+    const one = await analyseGame(tree, new FakeEngine(), opts(key(), []))
+    expect(r.complete).toBe(true)
+    // the quick pass stays on the main engine; every helper took part in the full-depth one
+    for (const h of helpers) {
+      expect(h.depths.length).toBeGreaterThan(0)
+      expect(h.depths.every((d) => d === 16)).toBe(true)
+    }
+    const deep = [main, ...helpers].reduce((n, e) => n + e.depths.filter((d) => d === 16).length, 0)
+    expect(deep).toBe(plies)
+    expect(Object.values(r.plies).map((p) => p.grade)).toEqual(Object.values(one.plies).map((p) => p.grade))
+  })
+
+  it('one engine failing stops the others and keeps nothing it did not finish', async () => {
+    const gameKey = key()
+    const main = new FakeEngine()
+    const bad = new FakeEngine()
+    bad.failAt = 3
+    await expect(analyseGame(tree, main, opts(gameKey, [bad]))).rejects.toThrow('boom')
+    expect(main.stops).toBeGreaterThan(0)
+    const cached = await cache.get(gameKey, 16)
+    expect(cached?.analysed).toBe(plies + 1)
+    expect(cached?.complete).toBe(false)
+    expect(cached!.refined).toBeLessThan(plies + 1)
+  })
+})

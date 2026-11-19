@@ -5,7 +5,7 @@ import type { GameReport, PlyReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
 import { parsePgn } from '../core/tree/pgn'
 import { ROOT, addMove, emptyTree, mainline, ucisTo, type GameTree } from '../core/tree/tree'
-import { UNSAVED_KEY, createReviewStore, type PageEvents } from './review'
+import { UNSAVED_KEY, analysisEngines, createReviewStore, type PageEvents } from './review'
 
 const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *'
 let n = 0
@@ -36,7 +36,12 @@ class FakeEngine implements EngineClient {
 }
 
 function setup(
-  opts: { storage?: Pick<Storage, 'getItem' | 'setItem'> | null; saveDelayMs?: number; page?: PageEvents | null } = {},
+  opts: {
+    storage?: Pick<Storage, 'getItem' | 'setItem'> | null
+    saveDelayMs?: number
+    page?: PageEvents | null
+    analysisEngines?: number
+  } = {},
 ) {
   const engines: FakeEngine[] = []
   const store = createReviewStore({
@@ -48,6 +53,7 @@ function setup(
     storage: opts.storage === undefined ? null : opts.storage,
     saveDelayMs: opts.saveDelayMs ?? 0,
     page: opts.page ?? null,
+    analysisEngines: opts.analysisEngines,
   })
   return { store, engines, get: store.getState }
 }
@@ -245,6 +251,24 @@ describe('analysis and live', () => {
     get().forward() // live analysis resumed, at the new depth
     expect(e.fens.length).toBe(calls + 1)
     expect(e.depths.at(-1)).toBe(8)
+  })
+  it('a report runs on extra engines, disposed when it ends', async () => {
+    const { get, engines } = setup({ analysisEngines: 3 })
+    await get().load(tree, src())
+    await get().startAnalysis()
+    expect(engines).toHaveLength(3)
+    expect(get().report?.complete).toBe(true)
+    expect(engines[0]!.disposed).toBe(false) // the live engine stays
+    expect(engines.slice(1).every((e) => e.disposed)).toBe(true)
+  })
+  it('one engine per two cores, at most five, two on small-memory devices', () => {
+    expect(analysisEngines(12)).toBe(5)
+    expect(analysisEngines(8)).toBe(4)
+    expect(analysisEngines(2)).toBe(1)
+    expect(analysisEngines(0)).toBe(1) // unknown
+    expect(analysisEngines(32)).toBe(5)
+    expect(analysisEngines(8, 4)).toBe(2)
+    expect(analysisEngines(8, 8)).toBe(4)
   })
   it('reset and load dispose the engine and abort', async () => {
     const { get, engines } = setup()

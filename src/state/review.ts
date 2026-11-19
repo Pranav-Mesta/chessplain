@@ -72,6 +72,8 @@ export type ReviewStore = ReviewState & ReviewActions
 
 export interface ReviewOptions {
   createEngine: () => EngineClient
+  /** Engines a report runs on at once, the live engine included (see analysisEngines). Default 1. */
+  analysisEngines?: number
   /** Defaults to globalThis.localStorage (may be unavailable); null disables persistence. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null
   /** Debounce for saving side lines. Default 300ms; each play/deleteLine restarts the timer. */
@@ -461,11 +463,14 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
           // A stopped run may still be writing its final report: let it settle first.
           await previous
           if (ctl.signal.aborted || loadToken !== myLoad) return finish(null, null)
+          // Extra engines for this run only: started now, they load while the quick pass runs.
+          const helpers = Array.from({ length: Math.max(0, (opts.analysisEngines ?? 1) - 1) }, () => opts.createEngine())
           try {
             const r = await analyseGame(tree, eng, {
               depth: settings.depth,
               gameKey: gameKey(source),
               signal: ctl.signal,
+              helpers,
               onProgress: (rep, done, total) => {
                 if (analysis !== ctl) return
                 syncFlavor()
@@ -476,6 +481,8 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
             finish(r, null)
           } catch (e) {
             finish(null, e instanceof Error ? e.message : String(e))
+          } finally {
+            for (const h of helpers) h.dispose()
           }
         })()
         lastRun = run
@@ -503,5 +510,21 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
   return store
 }
 
+/**
+ * Engines for a report: one per two logical cores (about one per physical core), at most five,
+ * past which a game is barely faster (80 positions at depth 16: 11 s on five, 10 s on eight) and
+ * each engine costs its own memory. Two on devices reporting 4 GB of memory or less.
+ */
+export function analysisEngines(cores = globalThis.navigator?.hardwareConcurrency, memoryGb?: number): number {
+  const n = Math.max(1, Math.min(5, Math.floor((cores || 2) / 2)))
+  return memoryGb !== undefined && memoryGb <= 4 ? Math.min(n, 2) : n
+}
+
 /** The app's store. */
-export const reviewStore = createReviewStore({ createEngine: realCreateEngine })
+export const reviewStore = createReviewStore({
+  createEngine: realCreateEngine,
+  analysisEngines: analysisEngines(
+    globalThis.navigator?.hardwareConcurrency,
+    (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory,
+  ),
+})
