@@ -312,6 +312,12 @@ describe('isSacrifice', () => {
     expect(isSacrifice(fenBefore(29), moves[28]!.uci, ['f6d7', 'b3b7'])).toBe(false)
   })
 
+  it('a piece whose capture loses the taker more is still a sacrifice', () => {
+    // 20.Nd6+: if ...Rxd6, Re1xe8+ wins the rook back with interest
+    const fen = '2k1r3/ppp2ppp/8/5q2/4N3/2Q2B2/PPP3PP/3rR1K1 w - - 0 20'
+    expect(isSacrifice(fen, 'e4d6', ['d1d6', 'e1e8', 'c8d7', 'e8e1'])).toBe(true)
+  })
+
   it('capturing an undefended piece is not a sacrifice', () => {
     expect(isSacrifice('4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'd1d5', ['e8e7'])).toBe(false)
   })

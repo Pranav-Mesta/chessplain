@@ -9,7 +9,9 @@
  *
  * The evaluation-based parts of WintrChess's candidate check (not losing, not
  * already completely winning) live in classify(); this file is the board logic.
- * Chessplain addition: tradedAtOnce() drops same-square recapture trades seen in the PV.
+ * Chessplain changes: tradedAtOnce() drops same-square recapture trades seen in the PV, and a
+ * piece whose capture concedes an equal or greater counterthreat (WintrChess's "danger levels")
+ * still counts as sacrificed.
  */
 import type { Position } from 'chessops/chess'
 import type { Color, NormalMove, Role, Square } from 'chessops/types'
@@ -234,19 +236,6 @@ function moveCreatesGreaterThreat(pos: Position, threatened: BoardPiece, acting:
   return lowValueCheckmatePin(board, threatened)
 }
 
-/** After `acting`, the acting side is left with a counterthreat at least as large as the threatened piece. */
-function moveLeavesGreaterThreat(pos: Position, threatened: BoardPiece, acting: RawMove): boolean {
-  const board = pos.clone()
-  if (!tryPlay(board, acting)) return false
-  if (relativeUnsafePieceAttacks(board, threatened, acting.color).length > 0) return true
-  return lowValueCheckmatePin(board, threatened)
-}
-
-/** Every way of taking the piece leaves the taker facing an equal or larger threat. */
-function hasDangerLevels(pos: Position, threatened: BoardPiece, acting: RawMove[]): boolean {
-  return acting.every((m) => moveLeavesGreaterThreat(pos, threatened, m))
-}
-
 /** Unsafe where it stands and on every square it can move to (or moving it concedes a bigger threat). */
 function isPieceTrapped(pos: Position, piece: BoardPiece): boolean {
   const board = withTurn(pos, piece.color)
@@ -296,8 +285,8 @@ function tradedAtOnce(after: Position, mover: Color, base: number, pvAfter: stri
 }
 
 /**
- * Whether `uci`, played in `fenBefore`, leaves material en prise that the
- * opponent can take without facing an equal or larger counterthreat.
+ * Whether `uci`, played in `fenBefore`, leaves material en prise: a piece the opponent can take,
+ * even when taking it costs them as much or more.
  * `pvAfter` is the engine's line from the position after the move.
  */
 export function isSacrifice(fenBefore: string, uci: string, pvAfter: string[]): boolean {
@@ -320,8 +309,9 @@ export function isSacrifice(fenBefore: string, uci: string, pvAfter: string[]): 
   // Moving a piece to safety is not a sacrifice
   if (!after.isCheck() && unsafe.length < previousUnsafe.length) return false
 
-  // Taking any unsafe piece concedes an equal or greater counterthreat
-  if (unsafe.every((p) => hasDangerLevels(after, p, getAttackingMoves(after, p, false)))) return false
+  // Unlike WintrChess, a piece the opponent can't take without conceding as much or more (a
+  // check that uncovers an attack, a capture answered by mate) still counts as given up: a
+  // sacrifice that wins material back by force is the classic brilliant move.
 
   const previousTrapped = previousUnsafe.filter((p) => isPieceTrapped(before, p))
   const trapped = unsafe.filter((p) => isPieceTrapped(after, p))
