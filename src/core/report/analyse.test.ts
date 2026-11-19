@@ -5,7 +5,7 @@ import { EngineError } from '../engine/engine'
 import { parsePgn } from '../tree/pgn'
 import { fixture } from '../tree/test-fixtures'
 import { mainline } from '../tree/tree'
-import { analyseGame, yieldToEventLoop, type GameReport } from './analyse'
+import { QUICK_DEPTH, analyseGame, yieldToEventLoop, type GameReport } from './analyse'
 import { cache } from './cache'
 import { estimateRating, timeClassFromHeaders } from './rating'
 import { gameAccuracy } from '../math/winchance'
@@ -480,5 +480,60 @@ describe('yieldToEventLoop', () => {
       timer.mockRestore()
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('analyseGame above the quick depth', () => {
+  const deep = (gameKey: string, onProgress: (r: GameReport, done: number, total: number) => void = noop, signal = new AbortController().signal) =>
+    ({ depth: 16, gameKey, signal, onProgress })
+
+  it('sweeps the game at the quick depth, then refines every position at full depth', async () => {
+    const e = new FakeEngine()
+    const reports: GameReport[] = []
+    const progress: [number, number][] = []
+    const r = await analyseGame(tree, e, deep(key(), (rep, done, total) => {
+      reports.push(rep)
+      progress.push([done, total])
+    }))
+    // opera ends in mate: the terminal position needs no engine call in either pass
+    expect(e.depths).toEqual([...Array<number>(plies).fill(QUICK_DEPTH), ...Array<number>(plies).fill(16)])
+    const whole = reports.find((x) => x.analysed === plies + 1)!
+    expect(whole.refined).toBe(0)
+    expect(whole.complete).toBe(false)
+    expect(Object.keys(whole.plies)).toHaveLength(plies) // every move graded after the quick pass
+    expect(r.complete).toBe(true)
+    expect(r.refined).toBe(plies + 1)
+    expect(r.rating.white).not.toBeUndefined()
+    // progress only rises, and ends full
+    for (let i = 1; i < progress.length; i++) expect(progress[i]![0]).toBeGreaterThan(progress[i - 1]![0])
+    const [done, total] = progress.at(-1)!
+    expect(done).toBe(total)
+  })
+
+  it('grades the same as a single full-depth pass', async () => {
+    const flat = new FakeEngine()
+    const two = await analyseGame(tree, new FakeEngine(), deep(key()))
+    // A fake answers every depth alike, so both runs end with the same lines.
+    const one = await analyseGame(tree, flat, { depth: 10, gameKey: key(), signal: new AbortController().signal, onProgress: noop })
+    expect(Object.values(two.plies).map((p) => p.grade)).toEqual(Object.values(one.plies).map((p) => p.grade))
+    expect(Object.values(two.plies).map((p) => p.explanation)).toEqual(Object.values(one.plies).map((p) => p.explanation))
+  })
+
+  it('stopped in the full-depth pass, resumes where it stopped and searches nothing twice', async () => {
+    const gameKey = key()
+    const e1 = new FakeEngine()
+    const ac = new AbortController()
+    await analyseGame(tree, e1, deep(gameKey, (r) => {
+      if (r.refined === 12) ac.abort()
+    }, ac.signal))
+    const cached = await cache.get(gameKey, 16)
+    expect(cached?.analysed).toBe(plies + 1)
+    expect(cached?.refined).toBe(12)
+
+    const e2 = new FakeEngine()
+    const full = await analyseGame(tree, e2, deep(gameKey))
+    expect(full.complete).toBe(true)
+    expect(e2.depths.every((d) => d === 16)).toBe(true)
+    expect(e2.calls).toHaveLength(plies - 12)
   })
 })

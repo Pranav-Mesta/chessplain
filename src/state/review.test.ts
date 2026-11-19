@@ -233,7 +233,7 @@ describe('analysis and live', () => {
     const p = get().startAnalysis()
     await vi.waitFor(() => expect(e.fens.length).toBeGreaterThan(before)) // the run has started
     get().setSetting('depth', 8)
-    expect(e.depths.every((d) => d === 16)).toBe(true) // the running report kept its depth
+    expect(e.depths).not.toContain(8) // the running report kept its depth
     get().stopAnalysis()
     release()
     await p

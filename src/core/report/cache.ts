@@ -35,8 +35,10 @@ export const cache = {
     const tx = d.transaction('reports', 'readwrite')
     const key = reportKey(r.gameKey, r.depth)
     const old = await tx.store.get(key)
-    // Monotonic: never replace a further-along (or complete) report with a stale one.
-    if (!old || (!old.complete && old.analysed <= r.analysed)) await tx.store.put(r, key)
+    // Monotonic: never replace a further-along (or complete) report with a stale one. Reports from
+    // before the quick pass have no `refined`: all they analysed was full depth.
+    const progress = (x: GameReport) => x.analysed + (x.refined ?? x.analysed)
+    if (!old || (!old.complete && progress(old) <= progress(r))) await tx.store.put(r, key)
     await tx.done
   },
   /** User side lines for a game. */

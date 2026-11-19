@@ -26,6 +26,12 @@ export interface GameReport {
   evals: number[]
   /** number of leading positions analysed (resume restores only these) */
   analysed: number
+  /**
+   * number of leading positions analysed at full depth; the rest of the analysed ones come from
+   * the quick first pass (see QUICK_DEPTH)
+   */
+  refined: number
+  /** every position analysed at full depth */
   complete: boolean
   /** game rating per side (nearest 50); null until complete, or under 10 moves for that side */
   rating: { white: number | null; black: number | null }
@@ -47,6 +53,16 @@ const SAVE_EVERY = 5
  * Morphy's 15.Bxd7+ a mistake. analyseGame raises any lower depth to this.
  */
 export const MIN_DEPTH = 10
+/**
+ * Deeper runs first sweep the whole game at this depth (about a second for a 40-move game,
+ * against most of a minute at 16), so the full report shows at once, then refine it position by
+ * position at the requested depth.
+ */
+export const QUICK_DEPTH = 10
+/** The quick pass's share of the progress bar, by its cost against the full-depth pass. */
+const QUICK_WEIGHT = 1 / 20
+/** During the quick pass, the report is rebuilt at most this often (ms). */
+const QUICK_REPORT_MS = 200
 
 const emptyCounts = (): Record<Grade, number> =>
   Object.fromEntries(GRADES.map((g) => [g, 0])) as Record<Grade, number>
@@ -104,6 +120,7 @@ function build(
   opts: AnalyseOptions,
   lines: EngineLine[][],
   known: number,
+  refined: number,
   memo: Memo,
 ): GameReport {
   const total = fens.length
@@ -167,7 +184,7 @@ function build(
 
   const sofar = evals.slice(0, Math.max(known, 1))
   const accuracy = accuracyOf(sofar, sideToMove(tree.rootFen))
-  const complete = known === total
+  const complete = refined === total
   let rating: GameReport['rating'] = { white: null, black: null }
   if (complete) {
     // The rating table was fitted on Lichess evals, one per position from its own search, with
@@ -193,6 +210,7 @@ function build(
     counts,
     evals,
     analysed: known,
+    refined,
     complete,
     rating,
   }
@@ -234,7 +252,11 @@ async function saveReport(r: GameReport): Promise<void> {
   }
 }
 
-/** Analyses every position of the mainline at `opts.depth`, raised to at least MIN_DEPTH. */
+/**
+ * Analyses every position of the mainline at `opts.depth`, raised to at least MIN_DEPTH. Above
+ * QUICK_DEPTH, a quick pass over the whole game comes first; the full-depth pass then replaces
+ * its lines from the start, so the report is whole early and grows more exact.
+ */
 export async function analyseGame(
   tree: GameTree,
   engine: EngineClient,
@@ -244,6 +266,8 @@ export async function analyseGame(
   const moves = mainline(tree)
   const fens = [tree.rootFen, ...moves.map((m) => m.fen)]
   const total = fens.length
+  const quickDepth = Math.min(QUICK_DEPTH, opts.depth)
+  const twoPass = quickDepth < opts.depth
 
   // Resume: reuse the lines of every contiguous position already cached.
   const lines: EngineLine[][] = []
@@ -263,36 +287,73 @@ export async function analyseGame(
   opts.signal.addEventListener('abort', onAbort)
   const memo: Memo = { explanations: [], facts: [] }
   let known = 0
+  while (known < total && lines[known] !== undefined) known++
+  // Reports from before the quick pass have no `refined`: all they analysed was full depth.
+  let refined = Math.min(known, cached?.refined ?? stored)
+  const savedProgress = stored + refined
   let last: GameReport | undefined
-  const snapshot = () => (last = build(tree, moves, fens, opts, lines, known, memo))
+  const snapshot = () => (last = build(tree, moves, fens, opts, lines, known, refined, memo))
+  const fresh = () => (last?.analysed === known && last.refined === refined ? last : snapshot())
+  const progress = (r: GameReport) => {
+    if (!twoPass) return opts.onProgress(r, known, total)
+    const scale = 1 / QUICK_WEIGHT
+    opts.onProgress(r, known + refined * (scale - 1), total * scale)
+  }
+  /** Search one position; false when stopped. Game-over positions have no lines. */
+  const search = async (i: number, depth: number): Promise<boolean> => {
+    const fen = fens[i] as string
+    if (isTerminal(fen)) {
+      lines[i] = []
+      return true
+    }
+    // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
+    const result = await engine.analyse(fen, { depth, multipv: 2 })
+    if (opts.signal.aborted) return false // a stopped search is not a finished one
+    if (result.length === 0) throw new EngineError('engine returned no lines')
+    lines[i] = result
+    return true
+  }
+  /** Saved every SAVE_EVERY positions and on each pass's last, while ahead of the cache. */
+  const step = async (count: number, end: number) => {
+    const r = snapshot()
+    const ahead = known + refined > savedProgress
+    if (ahead && (count % SAVE_EVERY === 0 || count === end) && !r.complete) await saveReport(r)
+    progress(r)
+    if (!r.complete) await yieldToEventLoop()
+  }
   try {
     // The cached prefix needs no engine work: one snapshot for all of it.
-    while (known < total && lines[known] !== undefined) known++
-    if (known > 0 && !opts.signal.aborted) opts.onProgress(snapshot(), known, total)
-    while (known < total) {
-      if (opts.signal.aborted) break
-      const fen = fens[known] as string
-      if (isTerminal(fen)) lines[known] = []
-      else {
-        // Lines are trusted as EngineClient returns them (no depth check: none ever arrived short).
-        const result = await engine.analyse(fen, { depth: opts.depth, multipv: 2 })
-        if (opts.signal.aborted) break // a stopped search is not a finished one
-        if (result.length === 0) throw new EngineError('engine returned no lines')
-        lines[known] = result
-      }
+    if (known > 0 && !opts.signal.aborted) progress(snapshot())
+    // Without a quick pass, every position is searched once, at full depth.
+    let shown = Date.now()
+    while (known < total && !opts.signal.aborted) {
+      if (!(await search(known, quickDepth))) break
       known++
-      const r = snapshot()
-      if (known > stored && known % SAVE_EVERY === 0 && known < total) await saveReport(r)
-      opts.onProgress(r, known, total)
-      if (known < total) await yieldToEventLoop()
+      if (!twoPass) refined = known
+      // Quick searches take milliseconds: rebuilding and redrawing the report after each one would
+      // cost more than the searches themselves.
+      if (twoPass && known < total && Date.now() - shown < QUICK_REPORT_MS) continue
+      await step(known, total)
+      shown = Date.now()
+    }
+    while (twoPass && known === total && refined < total && !opts.signal.aborted) {
+      if (!(await search(refined, opts.depth))) break
+      // New lines at this position: board checks and explanations of the moves into and out of it
+      // were built from the quick ones.
+      for (const ply of [refined - 1, refined]) {
+        delete memo.facts[ply]
+        delete memo.explanations[ply]
+      }
+      refined++
+      await step(refined, total)
     }
   } catch (err) {
-    await saveReport(last?.analysed === known ? last : snapshot())
+    await saveReport(fresh())
     throw err
   } finally {
     opts.signal.removeEventListener('abort', onAbort)
   }
-  const report = last?.analysed === known ? last : snapshot()
+  const report = fresh()
   await saveReport(report)
   return report
 }

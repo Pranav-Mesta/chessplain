@@ -46,6 +46,9 @@ interface Job {
   quiet: boolean
 }
 
+/** Transposition table size, in MB. */
+const HASH_MB = 64
+
 const sorted = (m: Map<number, EngineLine>) => [...m.values()].sort((a, b) => a.multipv - b.multipv)
 const result = (j: Job) => j.best ?? sorted(j.lines)
 
@@ -78,6 +81,9 @@ export class UciEngine implements EngineClient {
       this.send('uci')
       await uciok
       if (threads !== undefined) this.send(`setoption name Threads value ${threads}`)
+      // Four times Stockfish's default: a game's positions share much of their search
+      // (about 17% faster over a whole game).
+      this.send(`setoption name Hash value ${HASH_MB}`)
       const readyok = this.waitFor((l) => l === 'readyok')
       this.send('isready')
       await readyok
@@ -244,9 +250,11 @@ export function workerEngine(flavor: Flavor): EngineClient {
     },
     terminate: () => worker.terminate(),
   }
-  const threads =
-    flavor === 'lite' ? Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 4)) : undefined
-  return new UciEngine(transport, flavor, threads)
+  // One thread, even in the multi-threaded build: every search here stops at a fixed depth, and
+  // extra WebAssembly threads reach it slower, not faster (10 middlegame positions to depth 16:
+  // 5 s on one thread, 11 s on two, 17 s on four, 49 s on eight). The build is still faster per
+  // thread than the single-threaded one (7 s).
+  return new UciEngine(transport, flavor, flavor === 'lite' ? 1 : undefined)
 }
 
 /**
