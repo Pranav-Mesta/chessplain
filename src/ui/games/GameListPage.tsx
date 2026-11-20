@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { NotFound } from '../app/NotFound'
 import { Shell } from '../app/Shell'
 import { Empty } from '../feedback/Empty'
@@ -41,6 +41,19 @@ function GameList({ site, username }: { site: Site; username: string }) {
   const entry: ListEntry = useListStore((s) => s.lists[key]) ?? EMPTY_ENTRY
   const loadMore = useListStore((s) => s.loadMore)
   const more = useCallback(() => void loadMore(site, username), [loadMore, site, username])
+
+  // Opened from the load page (a recent player): drop the cached list so new games show. The flag is
+  // cleared from history at once, so Back from a review still finds the cached list and its scroll.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const fresh = (location.state as { fresh?: boolean } | null)?.fresh === true
+  useEffect(() => {
+    if (!fresh) return
+    useListStore.getState().reset(site, username)
+    navigate({ search: location.search, hash: location.hash }, { replace: true, state: null, preventScrollReset: true })
+    // Only the flag matters here; the URL parts are read as they are now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh])
 
   // First visit, or a stale non-rate-limit failure: fetch. Cached lists render as they are.
   useEffect(() => {

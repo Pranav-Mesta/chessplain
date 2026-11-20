@@ -38,6 +38,8 @@ interface ListStore {
   lists: Record<string, ListEntry>
   /** Fetches the next page; no-op while loading or when done. Resolves with the updated entry. */
   loadMore(site: Site, username: string): Promise<ListEntry>
+  /** Forgets a loaded list so the next load starts again from the newest games; no-op while it loads. */
+  reset(site: Site, username: string): void
 }
 
 const inflight = new Map<string, Promise<ListEntry>>()
@@ -53,6 +55,14 @@ export const useListStore = create<ListStore>((set, get) => {
 
   return {
     lists: {},
+    reset(site, username) {
+      const key = listKey(site, username)
+      if (inflight.has(key) || !get().lists[key]) return
+      set((s) => {
+        const { [key]: _gone, ...lists } = s.lists
+        return { lists }
+      })
+    },
     loadMore(site, username) {
       const key = listKey(site, username)
       const running = inflight.get(key)

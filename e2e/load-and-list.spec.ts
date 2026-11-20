@@ -107,15 +107,25 @@ test('a 429 shows a countdown, then retries on its own', async ({ page }) => {
   await expect(rows(page)).toHaveCount(3, { timeout: 6000 })
 })
 
-test('recent players appear as chips after a visit', async ({ page }) => {
-  await mockApi(page, northfile())
+test('recent players appear as chips after a visit, and a chip fetches the newest games', async ({ page }) => {
+  const calls = await mockApi(page, northfile())
+  const newest = () => calls.filter((u) => u.endsWith('/northfile/games/2026/11')).length
   await page.goto('/chesscom/northfile')
   await expect(rows(page).first()).toBeVisible()
+  expect(newest()).toBe(1)
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Review' }).click()
   const chip = page.getByRole('link', { name: /northfile.*Chess\.com/ })
   await expect(chip).toBeVisible()
   await chip.click()
   await expect(page).toHaveURL(/\/chesscom\/northfile$/)
+  await expect.poll(newest).toBe(2)
+  await expect(rows(page).first()).toBeVisible()
+  // Back from a game still shows the cached list: the chip's refresh happens once.
+  await rows(page).first().click()
+  await expect(page).toHaveURL(/\/review\/chesscom\//)
+  await page.goBack()
+  await expect(rows(page).first()).toBeVisible()
+  expect(newest()).toBe(2)
 })
 
 test('filters narrow the rows and live in the URL', async ({ page }) => {

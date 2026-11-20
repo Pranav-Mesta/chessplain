@@ -92,6 +92,7 @@ export function LoadPage() {
   const field = useRef<HTMLTextAreaElement>(null)
   const ccField = useRef<HTMLInputElement>(null)
   const loadMore = useListStore((s) => s.loadMore)
+  const resetList = useListStore((s) => s.reset)
 
   const detected = detect(value)
   // Stray leading or trailing newlines ("hikaru\n") don't make a PGN; a newline inside the text does.
@@ -127,6 +128,8 @@ export function LoadPage() {
     setFinding(true)
     setNotFound(null)
     try {
+      // Always the newest games: a list cached earlier in this visit is fetched again.
+      resetList(on, name)
       const e = await loadMore(on, name)
       // The user may have edited the field, switched site or left while this ran.
       const d = detect(now.current.value)
@@ -309,7 +312,7 @@ export function LoadPage() {
                   Search {SITE_NAME[other(notFound.site)]}
                 </button>
                 {closest && (
-                  <Link className="btn" to={`/${closest.site}/${closest.name}`}>
+                  <Link className="btn" to={`/${closest.site}/${closest.name}`} state={{ fresh: true }}>
                     {closest.name} <Icon name="arrow" size={16} />
                   </Link>
                 )}
@@ -364,7 +367,7 @@ export function LoadPage() {
             <ul className="chips">
               {recent.map((r) => (
                 <li key={`${r.site}/${r.name}`}>
-                  <Link className="chip" to={`/${r.site}/${r.name}`}>
+                  <Link className="chip" to={`/${r.site}/${r.name}`} state={{ fresh: true }}>
                     {r.name} <small>{SITE_NAME[r.site]}</small>
                   </Link>
                 </li>
