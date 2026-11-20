@@ -170,6 +170,8 @@ function build(
       prevWasCapture: i > 0 ? (moves[i - 1]?.san.includes('x') ?? false) : undefined,
       values: { before: backed[i] ?? 50, after: 100 - (backed[i + 1] ?? 50) },
       rating: ratings[mover],
+      // backed[i - 1] is the opponent's win% before their move
+      prevWinBefore: i > 0 && backed[i - 1] !== undefined ? 100 - backed[i - 1]! : undefined,
     }
     const facts = (memo.facts[i] ??= new BoardFacts(ctx))
     const g = classify(ctx, facts)

@@ -23,7 +23,7 @@ function db() {
 export type SavedLines = GameTree & { savedAt?: number }
 
 /** Bump when grading changes, so reports saved under the old rules are analysed again. */
-const GRADING = 2
+const GRADING = 3
 const reportKey = (gameKey: string, depth: number) => `${gameKey}@${depth}#g${GRADING}`
 
 export const cache = {

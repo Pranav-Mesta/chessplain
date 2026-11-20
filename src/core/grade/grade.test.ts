@@ -23,7 +23,11 @@ const line = (multipv: number, score: EngineLine['score'], pv: string[]): Engine
 const QUIET = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'
 
 /** White plays `uci` in QUIET; best is e2e4 at `bestWin`; the move leaves White at bestWin - loss. */
-function quiet(uci: string, loss: number, opts: { bestWin?: number; secondWin?: number; prevGrade?: Grade | null } = {}): MoveContext {
+function quiet(
+  uci: string,
+  loss: number,
+  opts: { bestWin?: number; secondWin?: number; prevGrade?: Grade | null; prevWinBefore?: number } = {},
+): MoveContext {
   const bestWin = opts.bestWin ?? 60
   const before = [line(1, { cp: cpFor(bestWin) }, ['e2e4', 'e8e7'])]
   if (opts.secondWin !== undefined) before.push(line(2, { cp: cpFor(opts.secondWin) }, ['e2e3', 'e8e7']))
@@ -35,6 +39,7 @@ function quiet(uci: string, loss: number, opts: { bestWin?: number; secondWin?: 
     // black to move: black's win is 100 - white's
     after: [line(1, { cp: cpFor(100 - (bestWin - loss)) }, ['e8e7'])],
     prevGrade: opts.prevGrade ?? null,
+    prevWinBefore: opts.prevWinBefore,
   }
 }
 
@@ -119,6 +124,15 @@ describe('classify', () => {
     expect(classify(quiet('e1d2', 4, { prevGrade: 'blunder' })).grade).toBe('good')
     expect(classify(quiet('e1d2', 6, { prevGrade: 'inaccuracy' })).grade).toBe('inaccuracy')
     expect(classify(quiet('e1d2', 30, { prevGrade: 'blunder' })).grade).toBe('blunder')
+  })
+
+  it('a blunder-sized loss that only gives back the opponent’s error is a miss', () => {
+    // Opponent's blunder took White from 55% to 85%; White's slip returns to 55%, or 51% (within 5).
+    expect(classify(quiet('e1d2', 30, { bestWin: 85, prevGrade: 'blunder', prevWinBefore: 55 })).grade).toBe('miss')
+    expect(classify(quiet('e1d2', 34, { bestWin: 85, prevGrade: 'blunder', prevWinBefore: 55 })).grade).toBe('miss')
+    // ...but ending clearly worse than before the error, or after a non-error, stays a blunder.
+    expect(classify(quiet('e1d2', 40, { bestWin: 85, prevGrade: 'blunder', prevWinBefore: 55 })).grade).toBe('blunder')
+    expect(classify(quiet('e1d2', 30, { bestWin: 85, prevGrade: 'good', prevWinBefore: 55 })).grade).toBe('blunder')
   })
 
   it('one legal move → best, never great', () => {

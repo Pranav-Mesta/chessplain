@@ -38,6 +38,8 @@ export interface MoveContext {
   values?: { before: number; after: number }
   /** the mover's rating (the game's Elo header), which loosens how near best a Brilliant must be */
   rating?: number
+  /** the mover's win% before the opponent's previous move: what a blunder-sized Miss is measured against */
+  prevWinBefore?: number
 }
 
 export interface Graded {
@@ -87,6 +89,10 @@ const GREAT_MAX_SECOND_WIN = 60
 // completely winning (WintrChess's 700 centipawns, about 93%) makes finding the mate uncritical.
 const GREAT_MAX_SECOND_WIN_VS_MATE = 93
 const MISS_MIN_LOSS = 5
+// A blunder-sized loss right after the opponent's error is a Miss, as on Chess.com, when it only
+// gives back what that error handed over: the mover ends no worse than before it, within this.
+// About a fifth of the blunders in 315 reviewed Chess.com games were of this kind.
+const MISS_GIVEBACK_SLACK = 5
 // With backed-up values, best changes hands only by more than engine noise (3 win%):
 // a move the engine did not rank first is best when the game's continuation shows it beating
 // the engine's first line by this much, and the engine's first choice stops being best when
@@ -219,11 +225,10 @@ export function classify(ctx: MoveContext, facts: BoardFacts = new BoardFacts(ct
   }
 
   const grade = gradeForLoss(winLoss)
-  if (
-    (ctx.prevGrade === 'mistake' || ctx.prevGrade === 'blunder') &&
-    winLoss >= MISS_MIN_LOSS &&
-    (grade === 'inaccuracy' || grade === 'mistake')
-  )
+  const afterError = ctx.prevGrade === 'mistake' || ctx.prevGrade === 'blunder'
+  const givesBack =
+    grade === 'blunder' && ctx.prevWinBefore !== undefined && winAfter >= ctx.prevWinBefore - MISS_GIVEBACK_SLACK
+  if (afterError && winLoss >= MISS_MIN_LOSS && (grade === 'inaccuracy' || grade === 'mistake' || givesBack))
     return out('miss')
   return out(grade)
 }
