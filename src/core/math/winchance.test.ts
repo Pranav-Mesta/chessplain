@@ -31,7 +31,7 @@ describe('moveAccuracy', () => {
     expect(moveAccuracy(40, 60)).toBeCloseTo(100, 3)
   })
   it('drops with win% loss', () => {
-    expect(moveAccuracy(60, 40)).toBeCloseTo(40.1, 0)
+    expect(moveAccuracy(60, 40)).toBeCloseTo(27.9, 0)
   })
   it('stays within 0..100', () => {
     expect(moveAccuracy(100, 0)).toBeGreaterThanOrEqual(0)
@@ -63,13 +63,11 @@ describe('gameAccuracy', () => {
   it('pairs each move with the window starting at its own ply index', () => {
     // n=5 positions, ws=clamp(floor(5/10),2,8)=2, so move k uses window wins[k..k+1].
     // wins (white pov) = [50,50,80,50,50]; black moves are k=1 and k=3.
-    // k=1: black pov 50 -> 20, loss 30, acc = 103.1668*exp(-0.04354*30)-3.1669 = 24.776
+    // k=1: black pov 50 -> 20, loss 30, acc = 103.1668*exp(-0.06*30)-3.1669 = 13.886
     //      window [50,80]: sd 15 -> weight 12
     // k=3: 50 -> 50, acc 99.9999; window [50,50]: sd 0 -> weight 0.5
-    // weighted = (12*24.776 + 0.5*99.9999)/12.5 = 27.785
-    // harmonic = 2/(1/24.776 + 1/99.9999) = 39.713
-    // result = (27.785 + 39.713)/2 = 33.749
-    // (a centred window would swap the weights and give ~68.4)
-    expect(gameAccuracy([50, 50, 80, 50, 50], 'black')).toBeCloseTo(33.75, 1)
+    // weighted = (12*13.886 + 0.5*99.9999)/12.5 = 17.331
+    // (a centred window would swap the weights and give ~96)
+    expect(gameAccuracy([50, 50, 80, 50, 50], 'black')).toBeCloseTo(17.33, 1)
   })
 })
