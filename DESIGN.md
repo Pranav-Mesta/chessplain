@@ -13,7 +13,7 @@ Chessplain looks like the place serious amateurs actually study: the club hall's
 - **Density.** Scoresheet density: 34px move rows, 52px game rows, tight groups, clear separation.
 - **Signature move: the printed border is the instrument.** The board sits in a printed band like a roll-up board. The left band *is* the eval bar, the bottom band carries the files, the right band the ranks. Nothing floats next to the board; reading the eval means looking at the board's edge.
 
-Refused: the category default (chess.com/lichess grey panels, glossy 3D buttons, celebration animations), decorative backgrounds, gradients, glass, upsell surfaces.
+Refused: the category default (chess.com/lichess grey panels, glossy 3D buttons, celebration animations beyond the one below), decorative backgrounds, gradients, glass, upsell surfaces.
 
 Theme choice: light and dark are both first-class. Light suits daytime study on a laptop; dark suits evening phone use right after a game. System preference by default, overridable in Settings.
 
@@ -79,8 +79,9 @@ Only where it helps study. All durations drop to 0 under `prefers-reduced-motion
 | Eval bar and graph cursor | 320ms | `--ease-out` | bar height tweens; graph cursor slides |
 | Sheet detent change | 360ms | `--ease-sheet` | follows the finger while dragging |
 | Hover / press | 80ms | — | colour only |
+| Brilliant / Great on the board | 560–760ms | spring, then expo out | the one celebration (owner's request, 2026-11-21). Landing on the move: the badge springs onto its corner, the square flashes in the grade colour and a ring spreads about two squares wide; a Brilliant also throws twelve sparks from the badge. Plays once per landing, again on each return. Reduced motion: the badge fades in and the square glows, nothing moves |
 
-No entrance animations on pages, no confetti, no count-up on accuracy.
+No entrance animations on pages, no confetti, no count-up on accuracy. The Brilliant / Great burst is the only celebration.
 
 ## Grades
 

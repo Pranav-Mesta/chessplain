@@ -124,10 +124,123 @@
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
   pointer-events: none;
 }
-.sq-badge svg {
+.sq-badge > svg {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/*
+ * Brilliant and Great: the one celebration in the app (owner's request, 2026-11-21). On landing,
+ * the badge springs onto its corner, the square flashes in the grade colour and a ring spreads
+ * from it; a Brilliant also throws a ring of sparks from the badge. About 0.7s, once per landing.
+ * Everything is positioned from the badge box (--bs), whose centre sits 0.12 --bs right of and
+ * above the square's top-right corner.
+ */
+.sq-badge[data-burst] {
+  --burst: var(--g-great);
+  --sq: calc(var(--bsz) / 8);
+  filter: none;
+}
+.sq-badge[data-burst='brilliant'] {
+  --burst: var(--g-brilliant);
+}
+.sq-badge[data-burst] > svg {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
+  animation: badge-pop 560ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+.sq-badge[data-burst='great'] > svg {
+  animation-name: badge-pop-small;
+  animation-duration: 420ms;
+}
+.burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* the destination square, under the badge: its right edge is 0.62 --bs from the badge's left */
+.burst-flash {
+  position: absolute;
+  width: var(--sq);
+  height: var(--sq);
+  left: calc(var(--bs) * 0.62 - var(--sq));
+  top: calc(var(--bs) * 0.38);
+  background: var(--burst);
+  opacity: 0;
+  animation: burst-flash 720ms ease-out both;
+}
+.burst-ring {
+  position: absolute;
+  width: calc(var(--sq) * 2.6);
+  height: calc(var(--sq) * 2.6);
+  left: calc(var(--bs) * 0.62 - var(--sq) * 1.8);
+  top: calc(var(--bs) * 0.38 - var(--sq) * 0.8);
+  overflow: visible;
+}
+.burst-ring circle {
+  fill: none;
+  stroke: var(--burst);
+  stroke-width: 5;
+  transform-origin: 0 0;
+  animation: burst-ring 760ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+.burst-rays {
+  position: absolute;
+  width: calc(var(--bs) * 2.6);
+  height: calc(var(--bs) * 2.6);
+  left: calc(var(--bs) * -0.8);
+  top: calc(var(--bs) * -0.8);
+  overflow: visible;
+}
+.burst-rays line {
+  stroke: var(--burst);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 9 60;
+  animation: burst-ray 560ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+.burst-rays line:nth-child(odd) {
+  stroke: color-mix(in srgb, var(--burst) 45%, #fff);
+  animation-delay: 170ms;
+}
+@keyframes badge-pop {
+  0% { transform: scale(0.2) rotate(-28deg); opacity: 0; }
+  45% { opacity: 1; }
+  60% { transform: scale(1.3) rotate(6deg); }
+  80% { transform: scale(0.94) rotate(-2deg); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes badge-pop-small {
+  0% { transform: scale(0.5); opacity: 0; }
+  60% { transform: scale(1.14); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes burst-flash {
+  0% { opacity: 0; }
+  15% { opacity: 0.6; }
+  50% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+@keyframes burst-ring {
+  0% { transform: scale(0.25); opacity: 1; stroke-width: 9; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  55% { opacity: 0.75; }
+  100% { transform: scale(1); opacity: 0; stroke-width: 1.5; }
+}
+/* each spark is a short dash travelling out along its line and off the end */
+@keyframes burst-ray {
+  0% { stroke-dashoffset: 9; opacity: 1; }
+  70% { opacity: 1; }
+  100% { stroke-dashoffset: -28; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* no movement: the badge fades in and the square glows once */
+  .sq-badge[data-burst] > svg { animation: badge-fade 240ms ease-out both; }
+  .burst-ring, .burst-rays { display: none; }
+}
+@keyframes badge-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* eval band */

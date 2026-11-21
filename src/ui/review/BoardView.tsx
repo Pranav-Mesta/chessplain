@@ -210,7 +210,15 @@ export function BoardView() {
       <div className="squares">
         <div ref={host} className="cg-host" />
         {badge && grade && (
-          <span className="sq-badge" style={{ ['--f' as string]: badge.col, ['--r' as string]: badge.row }}>
+          // Keyed by move and grade, so landing on a Brilliant or Great (or its grade arriving)
+          // plays the burst once, and stepping away and back plays it again.
+          <span
+            key={`${node.id} ${grade}`}
+            className="sq-badge"
+            data-burst={CELEBRATED.has(grade) ? grade : undefined}
+            style={{ ['--f' as string]: badge.col, ['--r' as string]: badge.row }}
+          >
+            {CELEBRATED.has(grade) && <Burst rays={grade === 'brilliant'} />}
             <GradeIcon grade={grade} size={48} title={null} />
           </span>
         )}
@@ -233,6 +241,32 @@ export function BoardView() {
         {next.text ? ` Evaluation ${next.text}.` : ''}
       </p>
     </div>
+  )
+}
+
+const CELEBRATED = new Set<Grade>(['brilliant', 'great'])
+const RAYS = Array.from({ length: 12 }, (_, i) => i)
+
+/**
+ * The celebration behind a Brilliant or Great badge: the destination square flashes in the grade
+ * colour and a ring spreads from it; a Brilliant also throws a ring of sparks from the badge.
+ * Purely decorative, drawn once per landing (see review.css, "burst").
+ */
+function Burst({ rays }: { rays: boolean }) {
+  return (
+    <span className="burst" aria-hidden="true">
+      <span className="burst-flash" />
+      <svg className="burst-ring" viewBox="-50 -50 100 100">
+        <circle r="40" />
+      </svg>
+      {rays && (
+        <svg className="burst-rays" viewBox="-50 -50 100 100">
+          {RAYS.map((i) => (
+            <line key={i} x1="0" y1={i % 2 ? -21 : -19} x2="0" y2={i % 2 ? -36 : -46} transform={`rotate(${i * 30 + 15})`} />
+          ))}
+        </svg>
+      )}
+    </span>
   )
 }
 
