@@ -5,7 +5,7 @@ import type { GameReport, PlyReport } from '../core/report/analyse'
 import { cache } from '../core/report/cache'
 import { parsePgn } from '../core/tree/pgn'
 import { ROOT, addMove, emptyTree, mainline, ucisTo, type GameTree } from '../core/tree/tree'
-import { UNSAVED_KEY, analysisEngines, createReviewStore, type PageEvents } from './review'
+import { UNSAVED_KEY, analysisEngines, createReviewStore, isMobileDevice, type PageEvents } from './review'
 
 const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *'
 let n = 0
@@ -269,6 +269,21 @@ describe('analysis and live', () => {
     expect(analysisEngines(32)).toBe(5)
     expect(analysisEngines(8, 4)).toBe(2)
     expect(analysisEngines(8, 8)).toBe(4)
+  })
+  it('phones and tablets run two engines, three with 6 GB or more', () => {
+    expect(analysisEngines(6, undefined, true)).toBe(2) // an iPhone: no memory reported
+    expect(analysisEngines(8, 8, true)).toBe(3)
+    expect(analysisEngines(8, 4, true)).toBe(2)
+    expect(analysisEngines(2, 8, true)).toBe(1)
+  })
+  it('recognises phones and tablets', () => {
+    const nav = (userAgent: string, maxTouchPoints = 0, mobile?: boolean) =>
+      ({ userAgent, maxTouchPoints, userAgentData: mobile === undefined ? undefined : { mobile } }) as unknown as Navigator
+    expect(isMobileDevice(nav('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5))).toBe(true)
+    expect(isMobileDevice(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5))).toBe(true) // iPad
+    expect(isMobileDevice(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0))).toBe(false)
+    expect(isMobileDevice(nav('Mozilla/5.0 (Linux; Android 15)', 5, true))).toBe(true)
+    expect(isMobileDevice(nav('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, false))).toBe(false)
   })
   it('reset and load dispose the engine and abort', async () => {
     const { get, engines } = setup()

@@ -513,11 +513,30 @@ export function createReviewStore(opts: ReviewOptions): StoreApi<ReviewStore> {
 /**
  * Engines for a report: one per two logical cores (about one per physical core), at most five,
  * past which a game is barely faster (80 positions at depth 16: 11 s on five, 10 s on eight) and
- * each engine costs its own memory. Two on devices reporting 4 GB of memory or less.
+ * each engine costs its own memory: about 150 MB in Chromium and 190 MB in WebKit (whole-browser
+ * peaks, measured on a 72-ply review). Two on devices reporting 4 GB of memory or less. Phones and
+ * tablets, whose tabs the system closes sooner, run two, or three when they report 6 GB or more:
+ * iOS reports no memory at all.
  */
-export function analysisEngines(cores = globalThis.navigator?.hardwareConcurrency, memoryGb?: number): number {
+export function analysisEngines(
+  cores = globalThis.navigator?.hardwareConcurrency,
+  memoryGb?: number,
+  mobile = false,
+): number {
   const n = Math.max(1, Math.min(5, Math.floor((cores || 2) / 2)))
-  return memoryGb !== undefined && memoryGb <= 4 ? Math.min(n, 2) : n
+  if (memoryGb !== undefined && memoryGb <= 4) return Math.min(n, 2)
+  if (mobile) return Math.min(n, memoryGb !== undefined && memoryGb >= 6 ? 3 : 2)
+  return n
+}
+
+/** A phone or tablet: by the browser's own hint where it gives one, else by its user agent. */
+export function isMobileDevice(nav: Navigator | undefined = globalThis.navigator): boolean {
+  if (!nav) return false
+  const hint = (nav as { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile
+  if (hint) return true
+  const ua = nav.userAgent ?? ''
+  // iPadOS asks for desktop sites with a Mac user agent; only the touch screen gives it away.
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1)
 }
 
 /** The app's store. */
@@ -526,5 +545,6 @@ export const reviewStore = createReviewStore({
   analysisEngines: analysisEngines(
     globalThis.navigator?.hardwareConcurrency,
     (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory,
+    isMobileDevice(),
   ),
 })
