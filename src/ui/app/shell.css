@@ -224,6 +224,9 @@
 .drawer .sn {
   position: static;
 }
+.drawer:focus {
+  outline: none;
+}
 .drawer::backdrop {
   background: rgba(5, 10, 8, 0.5);
 }

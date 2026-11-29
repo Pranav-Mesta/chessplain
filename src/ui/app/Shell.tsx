@@ -79,7 +79,12 @@ function NavDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal()
+    // The drawer itself takes focus on opening, not its first link: phones draw a focus ring
+    // round whatever is focused, and the logo would open ringed. Tab still reaches the links.
+    if (open && !d.open) {
+      d.showModal()
+      d.focus()
+    }
     if (!open && d.open) d.close()
   }, [open])
   return (
@@ -87,6 +92,7 @@ function NavDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
       ref={ref}
       className="drawer"
       aria-label="Menu"
+      tabIndex={-1}
       onClose={onClose}
       // A click on the backdrop lands on the dialog itself.
       onClick={(e) => e.target === e.currentTarget && onClose()}
