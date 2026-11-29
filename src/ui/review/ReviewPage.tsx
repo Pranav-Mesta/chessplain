@@ -23,6 +23,7 @@ import { MoveList, MoveStrip } from './MoveList'
 import { ReportTab } from './ReportTab'
 import { boardTheme } from '../settings/boards'
 import { playSound } from './sound'
+import { BoardTools } from './BoardTools'
 import { TopMoves } from './TopMoves'
 import { useKeys } from './useKeys'
 import { review, useReview } from './useReview'
@@ -546,27 +547,11 @@ function Review({ route, player, fromList }: { route: Route; player: string | un
 
   const info = boot.phase === 'ready' ? boot.info : null
   const title = info ? `${info.white.name} – ${info.black.name}` : undefined
-  const flip = (
-    <button type="button" className="tb-btn" aria-label="Flip board" onClick={() => review.getState().flip()}>
+  // Phones only: tablet and desktop have these beside the board (BoardTools).
+  const actions = (
+    <button type="button" className="tb-btn only-m" aria-label="Flip board" onClick={() => review.getState().flip()}>
       <Icon name="flip" />
     </button>
-  )
-  const actions = (
-    <>
-      {flip}
-      <button
-        type="button"
-        className="tb-btn only-d"
-        aria-label={settings.sound ? 'Mute sounds' : 'Turn sounds on'}
-        aria-pressed={settings.sound}
-        onClick={() => review.getState().setSetting('sound', !settings.sound)}
-      >
-        <Icon name={settings.sound ? 'sound' : 'mute'} />
-      </button>
-      <button type="button" className="tb-btn only-d" aria-label="Copy link" onClick={() => void onCopy()}>
-        <Icon name="link" />
-      </button>
-    </>
   )
 
   return (
@@ -588,7 +573,8 @@ function Review({ route, player, fromList }: { route: Route; player: string | un
     >
       <h1 className="visually-hidden">{title ? `Review: ${title}` : 'Review'}</h1>
       <div className="rv" data-board={boardTheme(settings.boardTheme)} data-engine={engine ?? undefined}>
-        <div className="rv-board">
+        <div className="rv-board has-tools">
+          {info && <BoardTools onCopy={() => void onCopy()} />}
           {info ? <PlayerTop info={info} /> : <div className="pstrip" />}
           {info ? <BoardView /> : <BoardSkeleton />}
           {info ? <PlayerBottom info={info} /> : <div className="pstrip" />}

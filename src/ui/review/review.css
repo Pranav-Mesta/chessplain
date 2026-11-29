@@ -3,12 +3,14 @@
 /* ---------------------------------------------------------------- layout */
 .rv {
   --bandw: var(--board-band);
+  /* the board tools column and its gap (BoardTools) */
+  --tools-w: calc(var(--tap) + var(--space-3));
   /* board squares: as large as the viewport allows beside the 432px panel */
   --bsz: max(
     280px,
     min(
       calc(100dvh - var(--topbar-h) - 40px - 80px - 2 * var(--bandw)),
-      calc(100vw - var(--nav-w) - var(--panel-w) - 32px - 48px - 2 * var(--bandw)),
+      calc(100vw - var(--nav-w) - var(--panel-w) - 32px - 48px - var(--tools-w) - 2 * var(--bandw)),
       800px
     )
   );
@@ -30,6 +32,94 @@
   width: var(--panel-w);
   flex: none;
   height: calc(var(--bsz) + 2 * var(--bandw) + 80px);
+}
+
+/* ----------------------------------------------------------- board tools */
+/* A column at the board's top-left corner: the board's own controls, beside it, not in the header. */
+.rv-board.has-tools {
+  display: grid;
+  grid-template-columns: var(--tap) auto;
+  column-gap: var(--space-3);
+}
+.rv-board.has-tools > :not(.rv-tools) {
+  grid-column: 2;
+}
+.rv-tools {
+  grid-column: 1;
+  grid-row: 2; /* level with the board, under the top player strip */
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.tool {
+  position: relative;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-instant),
+    border-color var(--dur-instant),
+    color var(--dur-instant);
+}
+.tool:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.tool:active {
+  background: var(--surface-3);
+}
+/* sound off reads as off: the muted glyph, quieter */
+.tool[aria-pressed='false'] {
+  color: var(--text-3);
+}
+.tools-sep {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--line);
+}
+/* Each tool's name, on hover and on keyboard focus: out to the left, in the page margin. */
+.tool::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  right: calc(100% + var(--space-2));
+  transform: translate(4px, -50%);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 120ms ease-out,
+    transform 160ms var(--ease-out);
+}
+.tool:hover::after {
+  transition-delay: 250ms;
+}
+.tool:hover::after,
+.tool:focus-visible::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool::after {
+    transform: translate(0, -50%);
+  }
 }
 
 /* the analysis board stays mounted, hidden, while the board editor is open */
@@ -1025,10 +1115,19 @@
 /* ---------------------------------------------------- tablet: 768–1023 */
 @media (max-width: 1023px) and (min-width: 768px) {
   .rv {
-    --bsz: max(280px, min(calc(100vw - var(--nav-w) - 48px - 2 * var(--bandw)), calc(72dvh - 2 * var(--bandw)), 680px));
+    --bsz: max(
+      280px,
+      min(calc(100vw - var(--nav-w) - 48px - var(--tools-w) - 2 * var(--bandw)), calc(72dvh - 2 * var(--bandw)), 680px)
+    );
     flex-direction: column;
     align-items: center;
     gap: var(--space-5);
+  }
+  /* no page margin left of the board here: names open to the right, over the board's edge */
+  .tool::after {
+    right: auto;
+    left: calc(100% + var(--space-2));
+    transform: translate(-4px, -50%);
   }
   .rv-panel {
     width: min(100%, calc(var(--bsz) + 2 * var(--bandw)));
@@ -1066,6 +1165,13 @@
   .rv-board {
     width: 100%;
     align-items: center;
+  }
+  /* phones: the board is full width; edit and flip live in the header */
+  .rv-board.has-tools {
+    display: flex;
+  }
+  .rv-tools {
+    display: none;
   }
   .rv-board .pstrip {
     align-self: stretch;

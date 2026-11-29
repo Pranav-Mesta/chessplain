@@ -10,6 +10,7 @@ import { Icon } from '../icons/Icon'
 import { BoardEditor } from './BoardEditor'
 import { BoardView } from './BoardView'
 import { gameInfo } from './model'
+import { BoardTools } from './BoardTools'
 import { Panel, PlayerStrip, copyText, useMoveSounds } from './ReviewPage'
 import { boardTheme } from '../settings/boards'
 import { useKeys } from './useKeys'
@@ -73,25 +74,14 @@ export function AnalysisPage() {
     return s.tree?.nodes[s.cursor]?.fen ?? INITIAL_FEN
   }
 
+  // Phones only: tablet and desktop have these beside the board (BoardTools).
   const actions = editing ? null : (
     <>
-      <button type="button" className="tb-btn" aria-label="Edit position" title="Edit position" onClick={() => setEditing(true)}>
+      <button type="button" className="tb-btn only-m" aria-label="Edit position" onClick={() => setEditing(true)}>
         <Icon name="edit" />
       </button>
-      <button type="button" className="tb-btn" aria-label="Flip board" onClick={() => review.getState().flip()}>
+      <button type="button" className="tb-btn only-m" aria-label="Flip board" onClick={() => review.getState().flip()}>
         <Icon name="flip" />
-      </button>
-      <button
-        type="button"
-        className="tb-btn only-d"
-        aria-label={settings.sound ? 'Mute sounds' : 'Turn sounds on'}
-        aria-pressed={settings.sound}
-        onClick={() => review.getState().setSetting('sound', !settings.sound)}
-      >
-        <Icon name={settings.sound ? 'sound' : 'mute'} />
-      </button>
-      <button type="button" className="tb-btn only-d" aria-label="Copy link" onClick={() => void onCopy()}>
-        <Icon name="link" />
       </button>
     </>
   )
@@ -110,7 +100,8 @@ export function AnalysisPage() {
         </div>
       )}
       <div hidden={editing} className="rv" data-board={boardTheme(settings.boardTheme)} data-engine={engine ?? undefined}>
-        <div className="rv-board">
+        <div className="rv-board has-tools">
+          {ready && <BoardTools onEdit={() => setEditing(true)} onCopy={() => void onCopy()} />}
           <PlayerStrip color={orientation === 'white' ? 'black' : 'white'} info={info} />
           {ready ? (
             <BoardView />

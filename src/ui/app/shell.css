@@ -163,6 +163,51 @@
   }
 }
 
+/* Laptops and desktops: a larger logo, labels and icons, read from further away. */
+@media (min-width: 1024px) {
+  :root {
+    --nav-w: 88px;
+  }
+  .sn-brand {
+    font-size: 20px;
+  }
+  .sn-brand svg {
+    width: 30px;
+    height: 30px;
+  }
+  .sn-item {
+    font-size: var(--text-sm);
+  }
+  .sn-icon {
+    width: 60px;
+    height: 34px;
+  }
+  .sn-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+  @container nav (min-width: 160px) {
+    .sn-item {
+      height: 46px;
+      font-size: var(--text-lg);
+    }
+    .sn-icon,
+    .sn-item:hover .sn-icon,
+    .sn-item[aria-current='page'] .sn-icon {
+      width: 26px;
+      height: 26px;
+    }
+  }
+  .tb-title {
+    font-size: var(--text-lg);
+  }
+}
+@media (min-width: 1440px) {
+  :root {
+    --nav-w: 248px;
+  }
+}
+
 /* --------------------------------------------------------------- drawer */
 .drawer {
   container: nav / inline-size;
