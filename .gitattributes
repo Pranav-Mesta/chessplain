@@ -1,0 +1,2 @@
+# Test fixtures keep Unix line endings: the PGN tests split on blank lines.
+tests/fixtures/** text eol=lf

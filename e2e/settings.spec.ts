@@ -32,7 +32,9 @@ test('the side nav opens Settings, and its choices are saved and reach the board
 
   await nav.getByRole('link', { name: 'Analysis' }).click()
   await expect(page.locator('.rv')).toHaveAttribute('data-board', 'walnut')
-  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false')
+  const sound = page.getByRole('button', { name: 'Sound' })
+  await expect(sound).toBeVisible()
+  await expect(sound).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('the depth slider runs from the analysis minimum to 20 and saves each step', async ({ page }) => {

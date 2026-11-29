@@ -86,14 +86,15 @@
   margin: var(--space-1) var(--space-2);
   background: var(--line);
 }
-/* Each tool's name, on hover and on keyboard focus: out to the left, in the page margin. */
+/* Each tool's name, on hover and on keyboard focus: out to the right, over the board's edge
+   (to the left it would cover the side nav). */
 .tool::after {
   content: attr(data-tip);
   position: absolute;
   z-index: 20;
   top: 50%;
-  right: calc(100% + var(--space-2));
-  transform: translate(4px, -50%);
+  left: calc(100% + var(--space-2));
+  transform: translate(-4px, -50%);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--text);
@@ -1117,17 +1118,15 @@
   .rv {
     --bsz: max(
       280px,
-      min(calc(100vw - var(--nav-w) - 48px - var(--tools-w) - 2 * var(--bandw)), calc(72dvh - 2 * var(--bandw)), 680px)
+      min(calc(100vw - var(--nav-w) - 48px - 2 * var(--tools-w) - 2 * var(--bandw)), calc(72dvh - 2 * var(--bandw)), 680px)
     );
     flex-direction: column;
     align-items: center;
     gap: var(--space-5);
   }
-  /* no page margin left of the board here: names open to the right, over the board's edge */
-  .tool::after {
-    right: auto;
-    left: calc(100% + var(--space-2));
-    transform: translate(-4px, -50%);
+  /* the tools hang in the left margin so the board itself lines up with the panel below */
+  .rv-board.has-tools {
+    margin-left: calc(-1 * var(--tools-w));
   }
   .rv-panel {
     width: min(100%, calc(var(--bsz) + 2 * var(--bandw)));
